@@ -2,8 +2,13 @@
 {% block title %}New task · Follow-Up Demo{% endblock %}
 {% block content %}
 <div class="max-w-3xl mx-auto">
-<h1 class="text-xl font-semibold mb-1">New task</h1>
-<p class="text-sm text-slate-500 mb-4">Tell the agent who went quiet and what you talked about. It will wait, check for a reply, and draft a follow-up for you to approve.</p>
+<div class="flex items-center gap-3 mb-5">
+  <span class="logo-mark" style="width:2.5rem;height:2.5rem;font-size:1.1rem">+</span>
+  <div>
+    <h1 class="text-2xl font-bold">New follow-up</h1>
+    <p class="text-sm text-slate-500">Tell the agent who went quiet. It waits, checks for a reply, and drafts a nudge for you to approve.</p>
+  </div>
+</div>
 {% if errors %}
   <div class="card border-red-300 bg-red-50 p-3 mb-4 text-sm text-red-800" role="alert">
     <ul class="list-disc pl-5">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
@@ -12,55 +17,71 @@
 {% if not users %}
   <p class="text-sm text-amber-700 mb-4">Team members could not be loaded from the agent, so the sender list is empty.</p>
 {% endif %}
-{% set advanced_used = form.get('client_company') or form.get('external_id') or form.get('gmail_thread_id') or form.get('wait_business_days') or form.get('max_followups') or form.get('send_mode') %}
-<form method="post" action="/tasks" class="card p-4 space-y-4" hx-disabled-elt="#create-btn">
+{% set advanced_used = form.get('client_company') or form.get('external_id') or form.get('wait_business_days') or form.get('max_followups') or form.get('send_mode') %}
+{% set icons = {"no_reply": "&#128237;", "new_lead": "&#127793;", "post_demo": "&#127909;", "proposal_sent": "&#128196;", "meeting_no_show": "&#128197;", "custom": "&#9998;"} %}
+<form method="post" action="/tasks" class="space-y-4" hx-disabled-elt="#create-btn">
   <input type="hidden" name="csrf_token" value="{{ csrf }}">
   <input type="hidden" name="idem" value="{{ idem }}">
 
-  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-    <label><span class="label">Client name</span><input class="field" name="client_name" required autofocus value="{{ form.get('client_name', '') }}"></label>
-    <label><span class="label">Client email</span><input class="field" type="email" name="client_email" required value="{{ form.get('client_email', '') }}"></label>
+  {# 1. Who --------------------------------------------------------------------------------- #}
+  <section class="card form-step p-5">
+    <h2 class="form-step-title"><span class="flow-dot">1</span>Who went quiet?</h2>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <label><span class="label">Client name</span><input class="field" name="client_name" required autofocus placeholder="Priya Shah" value="{{ form.get('client_name', '') }}"></label>
+      <label><span class="label">Client email</span><input class="field" type="email" name="client_email" required placeholder="priya@client.com" value="{{ form.get('client_email', '') }}"></label>
+      <label class="md:col-span-2"><span class="label">Send follow-ups from</span>
+        <select name="owner_email" class="field" required>
+          {% for u in users %}
+            <option value="{{ u.email }}" {{ 'selected' if form.get('owner_email') == u.email }}>{{ u.name }} ({{ u.email }}){{ '' if u.gmail_connected else ' - Gmail not connected' }}</option>
+          {% endfor %}
+        </select></label>
+    </div>
+  </section>
 
-    <label><span class="label">What happened?</span>
-      <select name="scenario" class="field" required id="scenario">
-        {% for s in scenarios %}
-          <option value="{{ s }}" {{ 'selected' if form.get('scenario', 'post_demo') == s }}>{{ scenario_guide[s].label }}</option>
-        {% endfor %}
-      </select>
-      <span id="scenario-help" class="block text-xs text-slate-500 mt-1"></span></label>
+  {# 2. What happened ------------------------------------------------------------------------ #}
+  <section class="card form-step p-5">
+    <h2 class="form-step-title"><span class="flow-dot">2</span>What happened?</h2>
+    <div class="grid grid-cols-2 md:grid-cols-3 gap-2" id="scenario">
+      {% for s in scenarios %}
+        <label class="choice">
+          <input type="radio" name="scenario" value="{{ s }}" required {{ 'checked' if form.get('scenario', 'post_demo') == s }}>
+          <span class="choice-icon">{{ icons.get(s, "&#8226;") | safe }}</span>
+          <span class="font-medium">{{ scenario_guide[s].label }}</span>
+        </label>
+      {% endfor %}
+    </div>
+    <p id="scenario-help" class="text-xs text-slate-500 mt-2"></p>
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+      <label id="trigger-wrap"><span class="label">When? <span id="trigger-name" class="font-normal text-slate-500"></span></span>
+        <input class="field" type="datetime-local" id="trigger-local">
+        <input type="hidden" name="scenario_trigger_at" id="trigger-iso" value="{{ form.get('scenario_trigger_at', '') }}">
+        <span class="block text-xs text-slate-500 mt-1">Defaults to now, in your time zone.</span></label>
+      <label id="goal-wrap"><span class="label">Goal</span><input class="field" name="goal" placeholder="e.g. get a yes or no on the renewal" value="{{ form.get('goal', '') }}"></label>
+      <label class="md:col-span-2"><span class="label">Notes for the AI</span>
+        <textarea class="field" name="notes" rows="3" placeholder="What you discussed and promised, e.g. liked reporting, asked about SSO, promised the pricing sheet">{{ form.get('notes', '') }}</textarea>
+        <span class="block text-xs text-slate-500 mt-1">The agent only knows the email conversation and these notes, so the more specific, the better the draft.</span></label>
+    </div>
+  </section>
 
-    <label id="trigger-wrap"><span class="label">When? <span id="trigger-name" class="font-normal text-slate-500"></span></span>
-      <input class="field" type="datetime-local" id="trigger-local">
-      <input type="hidden" name="scenario_trigger_at" id="trigger-iso" value="{{ form.get('scenario_trigger_at', '') }}">
-      <span class="block text-xs text-slate-500 mt-1">Defaults to now, in your browser's time zone.</span></label>
+  {# 3. Email conversation ------------------------------------------------------------------- #}
+  <section class="card form-step p-5">
+    <h2 class="form-step-title"><span class="flow-dot">3</span>Which email conversation? <span class="text-xs font-normal text-slate-400 ml-1">optional</span></h2>
+    <p class="text-xs text-slate-500 mb-3">The agent reads this conversation to see whether the client replied and to write a follow-up that fits. Automatic is right almost every time; pick one only if you have several conversations with this client.</p>
+    <div id="thread-picker"
+         hx-get="/partials/threads" hx-boost="false"
+         hx-trigger="load, change from:select[name=owner_email], input changed delay:600ms from:input[name=client_email]"
+         hx-include="select[name=owner_email], input[name=client_email]"></div>
+    <details class="mt-2" {{ 'open' if form.get('gmail_thread_id') }}>
+      <summary class="text-xs text-slate-500 cursor-pointer">Paste a Gmail thread ID instead</summary>
+      <input class="field mt-1" name="gmail_thread_id" placeholder="e.g. 18c2f0a9b7d3e1f4 (the end of the Gmail URL)" value="{{ form.get('gmail_thread_id', '') }}">
+    </details>
+  </section>
 
-    <label id="goal-wrap" class="md:col-span-2"><span class="label">Goal</span><input class="field" name="goal" placeholder="e.g. get a yes or no on the renewal" value="{{ form.get('goal', '') }}"></label>
-
-    <label class="md:col-span-2"><span class="label">Notes for the AI</span>
-      <textarea class="field" name="notes" rows="4" placeholder="What was discussed and promised, e.g. liked reporting, asked about SSO, promised pricing sheet">{{ form.get('notes', '') }}</textarea>
-      <span class="block text-xs text-slate-500 mt-1">The agent only knows what is in the email thread and these notes.</span></label>
-
-    <label class="md:col-span-2"><span class="label">Send from</span>
-      <select name="owner_email" class="field" required
-              hx-get="/partials/threads" hx-trigger="change, load" hx-target="#thread-picker" hx-include="this" hx-boost="false">
-        {% for u in users %}
-          <option value="{{ u.email }}" {{ 'selected' if form.get('owner_email') == u.email }}>{{ u.name }} ({{ u.email }}){{ '' if u.gmail_connected else ' - Gmail not connected' }}</option>
-        {% endfor %}
-      </select></label>
-  </div>
-
-  <details id="more-options" class="border-t border-slate-200 pt-3" {{ 'open' if advanced_used }}>
-    <summary class="text-sm font-medium text-slate-600 cursor-pointer">More options <span class="font-normal text-slate-400">(optional: company, email thread, timing, send mode)</span></summary>
+  <details id="more-options" class="card p-4" {{ 'open' if advanced_used }}>
+    <summary class="text-sm font-medium text-slate-600 cursor-pointer">More options <span class="font-normal text-slate-400">(company, task ID, timing, send mode)</span></summary>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-3">
       <label><span class="label">Client company</span><input class="field" name="client_company" value="{{ form.get('client_company', '') }}"></label>
       <label><span class="label">Your task ID</span><input class="field" name="external_id" placeholder="Made up for you if blank" value="{{ form.get('external_id', '') }}"></label>
-
-      <div class="md:col-span-2">
-        <span class="label">Gmail thread</span>
-        <div id="thread-picker"></div>
-        <input class="field mt-1" name="gmail_thread_id" placeholder="...or paste a thread ID. Leave blank to find it by client email." value="{{ form.get('gmail_thread_id', '') }}">
-      </div>
-
       <label><span class="label">Wait (business days)</span><input class="field" type="number" min="0" max="30" name="wait_business_days" placeholder="Scenario default" value="{{ form.get('wait_business_days', '') }}"></label>
       <label><span class="label">Max follow-ups</span><input class="field" type="number" min="1" max="5" name="max_followups" placeholder="Scenario default" value="{{ form.get('max_followups', '') }}"></label>
       <label><span class="label">Send mode</span>
@@ -72,23 +93,24 @@
     </div>
   </details>
 
-  <div class="flex gap-2">
-    <button type="submit" id="create-btn" class="btn btn-primary"><span class="spin"></span>Create task</button>
-    <a href="/" class="btn">Cancel</a>
+  <div class="flex items-center gap-2">
+    <button type="submit" id="create-btn" class="btn btn-primary btn-lg"><span class="spin"></span>Create follow-up</button>
+    <a href="/" class="btn btn-ghost">Cancel</a>
   </div>
 </form>
 </div>
 <script>
 (() => {
   const guide = {{ scenario_guide | tojson }};
-  const sel = document.getElementById("scenario"), help = document.getElementById("scenario-help");
+  const box = document.getElementById("scenario"), help = document.getElementById("scenario-help");
   const local = document.getElementById("trigger-local"), iso = document.getElementById("trigger-iso");
   const name = document.getElementById("trigger-name"), goal = document.getElementById("goal-wrap");
-  const triggerWrap = document.getElementById("trigger-wrap"), more = document.getElementById("more-options");
+  const triggerWrap = document.getElementById("trigger-wrap");
+  const current = () => (box.querySelector("input:checked") || box.querySelector("input")).value;
   const toLocal = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   const toIso = () => { iso.value = local.value ? new Date(local.value).toISOString() : ""; };
   function sync() {
-    const g = guide[sel.value];
+    const g = guide[current()];
     help.textContent = g.help;
     triggerWrap.style.display = g.baseline ? "" : "none";
     name.textContent = g.requires_trigger ? "" : "(optional)";
@@ -96,13 +118,11 @@
     // Required times default to now so the form works with only the basics filled in.
     if (g.requires_trigger && !local.value) { local.value = toLocal(new Date()); toIso(); }
     if (!g.baseline) { local.value = ""; toIso(); }
-    goal.style.display = sel.value === "custom" ? "" : "none";
-    // "No reply" is measured from the thread, so show the thread picker.
-    if (sel.value === "no_reply") more.open = true;
+    goal.style.display = current() === "custom" ? "" : "none";
   }
   local.addEventListener("input", toIso); local.addEventListener("change", toIso);
   if (iso.value) { const d = new Date(iso.value); if (!isNaN(d)) local.value = toLocal(d); }
-  sel.addEventListener("change", sync); sync();
+  box.addEventListener("change", sync); sync();
 })();
 </script>
 {% endblock %}

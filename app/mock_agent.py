@@ -425,6 +425,9 @@ class MockAgent:
                     "date": _iso(_now() - timedelta(days=3)),
                 },
             ]
+            if q.startswith("(from:"):
+                # The dashboard asks for conversations with one client; pretend both sample threads match.
+                return {"data": sample[:limit]}
             return {"data": [t for t in sample if q.lower() in t["subject"].lower()][:limit]}
 
         @app.post("/v1/tasks")

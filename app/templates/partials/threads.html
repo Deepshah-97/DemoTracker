@@ -1,11 +1,27 @@
-{% if note %}<p class="text-xs text-amber-700 mt-1">{{ note }}</p>{% endif %}
-{% if threads %}
-  <select name="thread_pick" class="field mt-1">
-    <option value="">Pick one of the owner's recent threads...</option>
+{# Email conversation picker on the New task form. Default is "let the agent find it". #}
+<div class="space-y-2">
+  <label class="thread-opt">
+    <input type="radio" name="thread_pick" value="" checked>
+    <span>
+      <span class="block font-medium text-slate-900">Find it automatically <span class="pill pill-replied ml-1">Recommended</span></span>
+      <span class="block text-xs text-slate-500">The agent uses your latest email conversation with {{ client_email or "this client" }}.</span>
+    </span>
+  </label>
+  {% if waiting %}
+    <p class="text-xs text-slate-500 px-1">Type the client's email above to see your conversations with them.</p>
+  {% elif note %}
+    <p class="text-xs text-amber-700 px-1">{{ note }} Paste a thread ID below or leave it on automatic.</p>
+  {% else %}
     {% for t in threads %}
-      <option value="{{ t.thread_id }}">{{ t.subject }} &middot; {{ t.last_sender }} &middot; {{ t.date | when }}</option>
+      <label class="thread-opt">
+        <input type="radio" name="thread_pick" value="{{ t.thread_id }}">
+        <span class="min-w-0">
+          <span class="block font-medium text-slate-900 truncate">&#9993; {{ t.subject or "(no subject)" }}</span>
+          <span class="block text-xs text-slate-500 truncate">Last from {{ t.last_sender or "unknown" }} &middot; {{ t.date | when }}</span>
+        </span>
+      </label>
+    {% else %}
+      <p class="text-xs text-slate-500 px-1">No emails with {{ client_email }} found in this sender's Gmail. That's fine: the agent will start a new conversation, or you can paste a thread ID below.</p>
     {% endfor %}
-  </select>
-{% elif not note %}
-  <p class="text-xs text-slate-500 mt-1">No recent threads found. Paste a thread ID or leave it blank to search by client email.</p>
-{% endif %}
+  {% endif %}
+</div>
