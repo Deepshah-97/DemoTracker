@@ -11,9 +11,10 @@
 {% set t = task or card %}
 {% set tid = task.id if task else card.agent_task_id %}
 {% set status_val = t.status %}
-<a href="/tasks" class="text-sm text-slate-500 hover:text-slate-900">&larr; Tasks</a>
-<div hx-get="/tasks/{{ tid }}" hx-trigger="sse:tasks delay:400ms" hx-select="#task-page" hx-target="#task-page" hx-swap="outerHTML"></div>
-<div id="task-page">
+{% set finished = status_val in ("replied", "stopped", "exhausted", "error") %}
+<div class="max-w-4xl mx-auto"><a href="/" class="text-sm text-slate-500 hover:text-slate-900">&larr; Home</a></div>
+<div hx-get="/tasks/{{ tid }}" hx-trigger="sse:tasks[!window.draftEdited] delay:400ms" hx-select="#task-page" hx-target="#task-page" hx-swap="outerHTML"></div>
+<div id="task-page" class="max-w-4xl mx-auto" data-draft-guard>
 <div class="flex flex-wrap items-center gap-2 mt-2 mb-4">
   <h1 class="text-xl font-semibold">{{ task.client.name if task and task.client else card.client_name }}</h1>
   <span class="pill pill-{{ status_val }}">{{ status_labels.get(status_val, status_val) }}</span>
@@ -22,62 +23,73 @@
   <span class="text-sm text-slate-500">{{ t.external_id }}</span>
 </div>
 
-
 {% if error %}<div class="card border-red-300 bg-red-50 p-3 mb-4 text-sm text-red-800" role="alert">{{ error }} Showing the cached card.</div>{% endif %}
 
-{% if rejected %}
-  <div class="card border-indigo-300 bg-indigo-50 p-3 mb-4 text-sm text-indigo-900">
-    The last draft was rejected and kept in the audit history. The task is paused. Update the notes below if needed, then press <strong>Resume</strong> and the agent will redraft the same follow-up.
-  </div>
-{% endif %}
-{% if status_val == "followed_up" and t.followup_count < t.max_followups %}
-  <p class="text-sm text-slate-600 mb-3">Follow-up {{ t.followup_count }} of {{ t.max_followups }} sent. The agent will check again {{ t.next_check_at | when }} unless the client replies.</p>
-{% elif status_val == "exhausted" %}
-  <p class="text-sm text-slate-600 mb-3">All {{ t.max_followups }} follow-ups were sent without a reply. The task is finished.</p>
-{% endif %}
+{# Where the task is in the flow ---------------------------------------------------------- #}
+{% set step = 4 if finished else (3 if status_val == "draft_pending" or sending else 2) %}
+<ol class="steps grid grid-cols-1 sm:grid-cols-4 gap-2 text-sm text-slate-500 mb-4">
+  {% for label in ["Task created", "Check for a reply", "Approve the draft", "Sent / finished"] %}
+    <li class="flex items-center {{ 'done' if loop.index < step or (finished and loop.index == 4) }} {{ 'current' if loop.index == step }}">{{ label }}</li>
+  {% endfor %}
+</ol>
 
-{% if task %}
-<div class="flex flex-wrap gap-2 mb-4">
-  {% if status_val not in ("replied", "stopped", "exhausted", "error") %}
-    <button class="btn" hx-post="/tasks/{{ tid }}/preview" hx-target="#preview" hx-swap="outerHTML" hx-disabled-elt="this"><span class="spin"></span>Preview draft</button>
-    {{ action("/tasks/" ~ tid ~ "/run", "Run check now", "btn btn-primary") }}
+{# The one thing to do next ---------------------------------------------------------------- #}
+<section class="card next-step p-4 mb-4">
+  <h2 class="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Next step</h2>
+  {% if not task %}
+    <p class="text-sm text-slate-600">The agent can't be reached right now, so actions are unavailable. This page refreshes when it is back.</p>
+  {% elif sending %}
+    <p class="text-sm"><span class="spin" style="display:inline-block"></span> Approved. Waiting for the agent to confirm the send.</p>
+  {% elif task.paused and not finished %}
+    {% if rejected %}
+      <p class="text-sm text-slate-700 mb-3">The last draft was rejected and kept in the audit history. The task is paused. Update the notes below if needed, then press <strong>Resume</strong> and the agent will redraft the same follow-up.</p>
+    {% else %}
+      <p class="text-sm text-slate-700 mb-3">This task is paused, so the agent won't check or send anything.</p>
+    {% endif %}
+    {{ action("/tasks/" ~ tid ~ "/resume", "Resume", "btn btn-primary") }}
+  {% elif status_val == "draft_pending" and drafts %}
+    <p class="text-sm text-slate-600 mb-3">The AI wrote a follow-up. Read it, edit if you like, then approve it to send.</p>
+    {% for d in drafts %}{% with back = "/tasks/" ~ tid %}{% include "partials/draft_form.html" %}{% endwith %}{% endfor %}
+  {% elif status_val == "draft_pending" %}
+    <p class="text-sm text-slate-600">A draft is waiting for approval. <a href="/" class="underline">Open it on the home screen</a>.</p>
+  {% elif finished %}
+    <p class="text-sm text-slate-700">
+      {% if status_val == "replied" %}The client replied, so the agent stopped. Nothing else to do.
+      {% elif status_val == "exhausted" %}All {{ t.max_followups }} follow-ups were sent without a reply. The task is finished.
+      {% elif status_val == "stopped" %}This task was stopped{% if task.stop_reason %} ({{ task.stop_reason }}){% endif %}. Nothing else will be sent.
+      {% else %}Something went wrong{% if task.error_message %}: {{ task.error_message }}{% endif %}.{% endif %}
+    </p>
+  {% else %}
+    <p class="text-sm text-slate-700 mb-3">
+      {% if status_val == "followed_up" %}Follow-up {{ t.followup_count }} of {{ t.max_followups }} sent. {% endif %}
+      The agent checks again {{ t.next_check_at | when }} unless the client replies. Press <strong>Run check now</strong> to check right away; if a follow-up is due you'll get a draft to approve.
+    </p>
+    <div class="flex flex-wrap gap-2">
+      {{ action("/tasks/" ~ tid ~ "/run", "Run check now", "btn btn-primary") }}
+      <button class="btn" hx-post="/tasks/{{ tid }}/preview" hx-target="#preview" hx-swap="outerHTML" hx-disabled-elt="this" title="See what the AI would write, without saving or sending"><span class="spin"></span>Preview draft</button>
+    </div>
+  {% endif %}
+  <div id="preview"></div>
+</section>
+
+{% if task and not finished %}
+<details class="mb-4">
+  <summary class="text-sm text-slate-500 cursor-pointer">More actions</summary>
+  <div class="flex flex-wrap gap-2 mt-2">
     {% if task.paused %}{{ action("/tasks/" ~ tid ~ "/resume", "Resume") }}{% else %}{{ action("/tasks/" ~ tid ~ "/pause", "Pause") }}{% endif %}
-    {{ action("/tasks/" ~ tid ~ "/events", "Meeting booked", "btn", '<input type="hidden" name="type" value="meeting_booked">') }}
-    {{ action("/tasks/" ~ tid ~ "/stop", "Stop", "btn btn-danger") }}
+    {{ action("/tasks/" ~ tid ~ "/events", "Meeting booked (stop)", "btn", '<input type="hidden" name="type" value="meeting_booked">') }}
+    {{ action("/tasks/" ~ tid ~ "/stop", "Stop task", "btn btn-danger") }}
     {% if mock %}
       <form method="post" action="/tasks/{{ tid }}/simulate-reply"><input type="hidden" name="csrf_token" value="{{ csrf }}">
         <button class="btn" title="Mock only: pretend the client replied in Gmail">Simulate client reply</button></form>
     {% endif %}
-  {% endif %}
-</div>
+  </div>
+</details>
 {% endif %}
 
-<div class="grid grid-cols-1 xl:grid-cols-2 gap-4 mt-4">
-  <section class="card p-4 text-sm space-y-1.5">
-    <h2 class="font-semibold mb-2">Details</h2>
-    {% if task %}
-      <div><span class="text-slate-500">Client:</span> {{ task.client.name }} &lt;{{ task.client.email }}&gt;{% if task.client.company %}, {{ task.client.company }}{% endif %}</div>
-      <div><span class="text-slate-500">Scenario:</span> {{ scenario_guide[task.scenario].label if task.scenario in scenario_guide else task.scenario }}{% if task.goal %} &middot; goal: {{ task.goal }}{% endif %}</div>
-      <div><span class="text-slate-500">Owner:</span> {{ task.owner_email }}</div>
-      <div><span class="text-slate-500">Baseline:</span> {{ task.scenario_trigger_at | when }}</div>
-      <div><span class="text-slate-500">Follow-ups:</span> {{ task.followup_count }} of {{ task.max_followups }}, wait {{ task.wait_business_days }} business day(s)</div>
-      <div><span class="text-slate-500">Next check:</span> {{ task.next_check_at | when }}</div>
-      <div><span class="text-slate-500">Gmail thread:</span>
-        {% if task.gmail_thread_url %}<a class="underline" href="{{ task.gmail_thread_url }}" target="_blank" rel="noopener noreferrer">open in Gmail</a>{% else %}{{ task.gmail_thread_id or "found by client email" }}{% endif %}</div>
-      {% if task.stop_reason %}<div><span class="text-slate-500">Stop reason:</span> {{ task.stop_reason }}</div>{% endif %}
-      {% if task.error_message %}<div class="text-red-700"><span class="text-slate-500">Error:</span> {{ task.error_message }}</div>{% endif %}
-      <form method="post" action="/tasks/{{ tid }}/notes" class="pt-3" hx-disabled-elt="find button">
-        <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="idem" value="{{ new_key() }}">
-        <label><span class="label">Notes</span><textarea name="notes" rows="4" class="field">{{ task.notes or "" }}</textarea></label>
-        <button class="btn mt-2"><span class="spin"></span>Save notes</button>
-      </form>
-    {% else %}
-      <p class="text-slate-500">Full details are unavailable until the agent is reachable.</p>
-    {% endif %}
-  </section>
-
+<div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
   <section class="card p-4 text-sm">
-    <h2 class="font-semibold mb-2">Timeline</h2>
+    <h2 class="font-semibold mb-2">History</h2>
     <ol class="space-y-2">
       {% for f in (task.followups if task else []) %}
         <li class="border-l-2 pl-3 {{ 'border-green-500' if f.status == 'sent' else 'border-slate-300' }}">
@@ -90,14 +102,48 @@
         </li>
       {% endfor %}
       {% for entry in (task.timeline | reverse if task else []) %}
-        <li class="text-xs text-slate-600 flex gap-2"><span class="text-slate-400 shrink-0">{{ entry.at | when }}</span><code>{{ entry.type }}</code><span>{{ entry.detail or "" }}</span></li>
+        <li class="text-xs text-slate-600 flex gap-2"><span class="text-slate-400 shrink-0">{{ entry.at | when }}</span><span>{{ entry.type.replace("_", " ").replace(".", " ") }}</span><span>{{ entry.detail or "" }}</span></li>
       {% endfor %}
       {% for e in task_events %}
-        <li class="text-xs text-slate-600 flex gap-2"><span class="text-slate-400 shrink-0">{{ e.received_at | when }}</span><span>webhook</span><code>{{ e.event }}</code>{% if e.simulated %}<span class="pill pill-sim">SIM</span>{% endif %}</li>
+        <li class="text-xs text-slate-600 flex gap-2"><span class="text-slate-400 shrink-0">{{ e.received_at | when }}</span><span>{{ event_labels.get(e.event, e.event) }}</span>{% if e.simulated %}<span class="pill pill-sim">SIM</span>{% endif %}</li>
       {% endfor %}
+      {% if task and not task.followups and not task.timeline and not task_events %}<li class="text-slate-500">Nothing has happened yet.</li>{% endif %}
     </ol>
+  </section>
+
+  <section class="card p-4 text-sm space-y-1.5">
+    <h2 class="font-semibold mb-2">Details</h2>
+    {% if task %}
+      <div><span class="text-slate-500">Client:</span> {{ task.client.name }} &lt;{{ task.client.email }}&gt;{% if task.client.company %}, {{ task.client.company }}{% endif %}</div>
+      <div><span class="text-slate-500">Scenario:</span> {{ scenario_guide[task.scenario].label if task.scenario in scenario_guide else task.scenario }}{% if task.goal %} &middot; goal: {{ task.goal }}{% endif %}</div>
+      <div><span class="text-slate-500">Owner:</span> {{ task.owner_email }}</div>
+      <div><span class="text-slate-500">Follow-ups:</span> {{ task.followup_count }} of {{ task.max_followups }}, wait {{ task.wait_business_days }} business day(s)</div>
+      <details class="pt-1">
+        <summary class="text-slate-500 cursor-pointer">Timing and Gmail thread</summary>
+        <div class="mt-1 space-y-1.5">
+          <div><span class="text-slate-500">Baseline:</span> {{ task.scenario_trigger_at | when }}</div>
+          <div><span class="text-slate-500">Next check:</span> {{ task.next_check_at | when }}</div>
+          <div><span class="text-slate-500">Gmail thread:</span>
+            {% if task.gmail_thread_url %}<a class="underline" href="{{ task.gmail_thread_url }}" target="_blank" rel="noopener noreferrer">open in Gmail</a>{% else %}{{ task.gmail_thread_id or "found by client email" }}{% endif %}</div>
+        </div>
+      </details>
+      <form method="post" action="/tasks/{{ tid }}/notes" class="pt-3" hx-disabled-elt="find button">
+        <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="idem" value="{{ new_key() }}">
+        <label><span class="label">Notes for the AI</span><textarea name="notes" rows="4" class="field">{{ task.notes or "" }}</textarea></label>
+        <button class="btn mt-2"><span class="spin"></span>Save notes</button>
+      </form>
+    {% else %}
+      <p class="text-slate-500">Full details are unavailable until the agent is reachable.</p>
+    {% endif %}
   </section>
 </div>
 </div>
-<div id="preview"></div>
+<script>
+  window.draftEdited = false;
+  if (!window.draftGuard) {
+    window.draftGuard = true;
+    document.addEventListener("input", e => { if (e.target.closest("[data-draft-guard]")) window.draftEdited = true; });
+    document.addEventListener("submit", () => { window.draftEdited = false; });
+  }
+</script>
 {% endblock %}

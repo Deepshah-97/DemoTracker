@@ -1,0 +1,40 @@
+{# One draft waiting for approval. Needs `d` (the draft) and `back` (where to return after acting). #}
+<article class="card p-4 mb-3">
+  <div class="flex flex-wrap items-center gap-2 mb-3 text-sm">
+    <a href="/tasks/{{ d.task_id }}" class="font-semibold hover:underline">{{ d.client.name if d.client else d.external_id }}</a>
+    <span class="text-slate-500">follow-up {{ d.sequence_number }}{% if d.client and d.client.email %} to {{ d.client.email }}{% endif %}</span>
+    {% if d.needs_review %}<span class="pill pill-error">Needs a careful look</span>{% endif %}
+    {% if mock %}<span class="pill pill-sim">SIMULATED</span>{% endif %}
+  </div>
+  <form method="post" action="/drafts/{{ d.id }}/approve" hx-disabled-elt="find button">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="idem" value="{{ new_key() }}">
+    <input type="hidden" name="task_id" value="{{ d.task_id }}">
+    <input type="hidden" name="back" value="{{ back }}">
+    <input type="hidden" name="original_subject" value="{{ d.subject }}">
+    <input type="hidden" name="original_body" value="{{ d.body }}">
+    <label><span class="label">Subject</span><input class="field" name="subject" value="{{ d.subject }}"></label>
+    <label class="block mt-2"><span class="label">Email (you can edit it before sending)</span>
+      <textarea class="field font-sans" name="body" rows="8">{{ d.body }}</textarea></label>
+    {% if d.reason or d.context_summary %}
+      <details class="mt-2 text-xs text-slate-600">
+        <summary class="cursor-pointer text-slate-500">Why the AI wrote this</summary>
+        {% if d.reason %}<p class="mt-1"><strong>Reason:</strong> {{ d.reason }}</p>{% endif %}
+        {% if d.context_summary %}<p class="mt-1"><strong>Context used:</strong> {{ d.context_summary }}</p>{% endif %}
+      </details>
+    {% endif %}
+    <div class="flex flex-wrap items-center gap-3 mt-3">
+      <button class="btn btn-primary"><span class="spin"></span>Approve and send</button>
+      <span class="text-xs text-slate-500">The agent re-checks your edits before sending.</span>
+    </div>
+  </form>
+  <details class="mt-3">
+    <summary class="text-sm text-slate-500 cursor-pointer">Not right? Reject it</summary>
+    <form method="post" action="/drafts/{{ d.id }}/reject" class="mt-2 flex flex-wrap gap-2 items-end" hx-disabled-elt="find button">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="idem" value="{{ new_key() }}">
+      <input type="hidden" name="task_id" value="{{ d.task_id }}">
+      <input type="hidden" name="back" value="{{ back }}">
+      <label class="flex-1 min-w-[12rem]"><span class="label">What should change? (optional)</span><input class="field" name="feedback" placeholder="Too pushy, mention the pricing sheet"></label>
+      <button class="btn btn-danger"><span class="spin"></span>Reject</button>
+    </form>
+  </details>
+</article>
