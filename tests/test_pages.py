@@ -17,9 +17,35 @@ def test_all_statuses_render(dash, agent_mock):
     html = dash.c.get("/tasks").text
     for s in TASK_STATUSES:
         assert f"EXT-{s}" in html
-    assert "Exhausted / Error" in html
+    assert "Finished" in html and "In progress" in html
     assert "Paused" in html
-    assert "More follow-ups possible" in html
+    assert "more follow-ups possible" in html
+
+
+def test_home_shows_drafts_inline_and_old_urls_still_work(dash, agent_mock):
+    agent_mock.get("/v1/drafts").respond(
+        json={"data": [{"id": "drf_9", "task_id": "tsk_1", "sequence_number": 1, "subject": "Re: Demo", "body": "Hi"}]}
+    )
+    for url in ("/", "/tasks", "/drafts"):
+        html = dash.c.get(url).text
+        assert "Needs your approval" in html
+        assert 'action="/drafts/drf_9/approve"' in html
+
+
+def test_task_page_has_one_primary_next_step(dash, agent_mock):
+    html = dash.c.get("/tasks/tsk_1").text
+    assert "Next step" in html and "Run check now" in html
+    assert html.count("btn btn-primary") == 2  # header "+ New task" plus the single next step
+
+
+def test_draft_pending_task_page_shows_the_draft(dash, agent_mock):
+    agent_mock.get("/v1/tasks/tsk_1").respond(json=task_json(status="draft_pending"))
+    agent_mock.get("/v1/drafts").respond(
+        json={"data": [{"id": "drf_9", "task_id": "tsk_1", "sequence_number": 1, "subject": "Re: Demo", "body": "Hi"}]}
+    )
+    html = dash.c.get("/tasks/tsk_1").text
+    assert 'action="/drafts/drf_9/approve"' in html
+    assert 'name="back" value="/tasks/tsk_1"' in html
 
 
 def test_pagination_followed_on_refresh(dash, agent_mock):

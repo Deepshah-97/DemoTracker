@@ -2,7 +2,7 @@
 
 A small, standalone task tracker that plugs into the Follow-Up Agent API the same way the company's
 real dashboard will. Stakeholders can watch the agent work live: create a task, preview the draft,
-run a check, approve the draft and see every signed webhook arrive in the live event panel.
+run a check, approve the draft and see every signed webhook arrive in the activity log.
 
 It uses only the agent's public v1.1 API (`contract/openapi.yaml`, owned by the agent repository) and
 its webhooks. It never reads the agent database and never calls Gmail or Claude.
@@ -32,10 +32,25 @@ The top bar always shows which mode is active:
 |---|---|---|
 | Mock mode: all data SIMULATED | `AGENT_BASE_URL=mock` | Fake agent, no Gmail or Claude |
 | Test-live | Real agent with `TEST_MODE` on (`GET /v1/health` → `test_mode: true`) | Run check now may skip the business-day wait, only for the agent's allowlisted test mailboxes |
-| Live: demo timing disabled | Real agent with `TEST_MODE` off | Normal timing and send windows; the Demo mode switch shows an explanation instead of forcing anything |
+| Live: demo timing disabled | Real agent with `TEST_MODE` off | Normal timing and send windows; a banner explains that Run check now will not skip the wait |
 
-The Demo mode switch grants no privilege. The agent decides what *Run check now* is allowed to do,
+The dashboard grants no privilege of its own. The agent decides what *Run check now* is allowed to do,
 and it always enforces recipient checks, stop conditions, idempotency and approval.
+
+## Using it
+
+There are two screens:
+
+1. **Home** lists everything in one place: *Needs your approval* (drafts you can edit, approve or reject
+   right there), *In progress* (each task with its one next action, usually **Run check now**) and
+   *Finished*. The old `/tasks` and `/drafts` links open the same screen.
+2. **A task page** shows where the task is (Created, Check, Approve, Sent), a single *Next step* box with
+   the one button that moves it forward, and its history. Pause, Stop and Meeting booked sit under
+   *More actions*.
+
+**+ New task** asks only for the client, what happened and when, notes for the AI and the sender. Company,
+Gmail thread, wait, maximum follow-ups and send mode are under *More options*. The **Activity log**
+button opens the raw webhook feed.
 
 ## Configuration
 

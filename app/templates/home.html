@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Home · Follow-Up Demo{% endblock %}
+{% block content %}
+<div hx-get="/" hx-trigger="sse:tasks[!window.draftEdited] delay:400ms" hx-select="#home-body" hx-target="#home-body" hx-swap="outerHTML"></div>
+<div id="home-body" class="max-w-4xl mx-auto" data-draft-guard>
+
+<div class="flex flex-wrap items-center gap-2 mb-4">
+  <h1 class="text-xl font-semibold">Follow-ups</h1>
+  <form method="post" action="/refresh" class="ml-auto" hx-disabled-elt="find button">
+    <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="back" value="/">
+    <button class="text-sm text-slate-500 hover:text-slate-900 flex items-center gap-1" title="Re-sync every task with the agent"><span class="spin"></span>Refresh</button>
+  </form>
+</div>
+
+<ol class="steps card p-3 mb-6 grid grid-cols-1 sm:grid-cols-4 gap-2 text-sm text-slate-600">
+  <li class="flex items-center">Create a task for a quiet client</li>
+  <li class="flex items-center">Press Run check now</li>
+  <li class="flex items-center">Approve the draft the AI writes</li>
+  <li class="flex items-center">Agent sends it and stops when they reply</li>
+</ol>
+
+{# 1. Things that need a person ------------------------------------------------------------ #}
+<section class="mb-8">
+  <h2 class="font-semibold mb-2">Needs your approval {% if drafts %}<span class="pill pill-draft_pending ml-1">{{ drafts | length }}</span>{% endif %}</h2>
+  {% if drafts_error %}<div class="card border-red-300 bg-red-50 p-3 mb-3 text-sm text-red-800" role="alert">{{ drafts_error }}</div>{% endif %}
+  {% for a in pending %}
+    {% set c = cards_by_id.get(a.target_id) %}
+    <div class="card p-3 mb-2 text-sm flex items-center gap-2">
+      <span class="spin" style="display:inline-block"></span>
+      <span>{{ c.client_name if c else a.target_id }}{% if c %} &middot; {{ c.external_id }}{% endif %}</span>
+      <span class="ml-auto text-xs text-slate-500">Approved, waiting for the agent to confirm the send</span>
+    </div>
+  {% endfor %}
+  {% for d in drafts %}
+    {% with back = "/" %}{% include "partials/draft_form.html" %}{% endwith %}
+  {% else %}
+    {% if not drafts_error %}<p class="text-sm text-slate-500">No drafts waiting. Press Run check now on a task below and a draft will show up here.</p>{% endif %}
+  {% endfor %}
+</section>
+
+{# 2. Work the agent is doing ------------------------------------------------------------- #}
+<section class="mb-8">
+  <h2 class="font-semibold mb-2">In progress <span class="text-slate-400 font-normal text-sm">{{ in_progress | length }}</span></h2>
+  <div class="card divide-y divide-slate-100">
+    {% for c in in_progress %}{% include "partials/card.html" %}{% else %}
+      <p class="px-4 py-6 text-sm text-slate-500">Nothing in progress. Press <a href="/tasks/new" class="underline">+ New task</a> to follow up with a client who went quiet.</p>
+    {% endfor %}
+  </div>
+</section>
+
+{# 3. Done ------------------------------------------------------------------------------- #}
+<section>
+  <details {{ 'open' if finished and not in_progress }}>
+    <summary class="font-semibold mb-2 cursor-pointer">Finished <span class="text-slate-400 font-normal text-sm">{{ finished | length }}</span></summary>
+    <div class="card divide-y divide-slate-100">
+      {% for c in finished %}{% include "partials/card.html" %}{% else %}
+        <p class="px-4 py-6 text-sm text-slate-500">No finished tasks yet. A task finishes when the client replies, you stop it, or every follow-up has been sent.</p>
+      {% endfor %}
+    </div>
+  </details>
+</section>
+</div>
+<script>
+  // Don't refresh the page under someone who is editing a draft; reset after any submit.
+  window.draftEdited = false;
+  if (!window.draftGuard) {
+    window.draftGuard = true;
+    document.addEventListener("input", e => { if (e.target.closest("[data-draft-guard]")) window.draftEdited = true; });
+    document.addEventListener("submit", () => { window.draftEdited = false; });
+  }
+</script>
+{% endblock %}

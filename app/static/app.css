@@ -42,3 +42,15 @@
 .event-new { animation: flash 1.6s ease-out; }
 @keyframes flash { from { background: #fef9c3; } to { background: transparent; } }
 pre.json { white-space: pre-wrap; word-break: break-word; font-size: .72rem; background: #0f172a; color: #e2e8f0; padding: .6rem; border-radius: .4rem; max-height: 18rem; overflow: auto; }
+
+/* Activity log drawer: hidden until opened from the header. */
+.activity { display: none; }
+html.log-open .activity { display: flex; }
+
+/* Step guide on the home screen. */
+.steps { counter-reset: step; }
+.steps li { counter-increment: step; }
+.steps li::before { content: counter(step); display: inline-flex; align-items: center; justify-content: center; width: 1.4rem; height: 1.4rem; margin-right: .5rem; border-radius: 9999px; background: #0f172a; color: #fff; font-size: .75rem; font-weight: 600; flex-shrink: 0; }
+.steps li.done::before { background: #16a34a; content: "\2713"; }
+.steps li.current { font-weight: 600; color: #0f172a; }
+.next-step { border-color: #0f172a; border-width: 2px; }
