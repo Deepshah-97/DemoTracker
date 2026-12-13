@@ -5,7 +5,7 @@ real dashboard will. Stakeholders can watch the agent work live: create a task, 
 run a check, approve the draft and see every signed webhook arrive in the activity log.
 
 It uses only the agent's public v1.1 API (`contract/openapi.yaml`, owned by the agent repository) and
-its webhooks. It never reads the agent database and never calls Gmail or Claude.
+its webhooks. It never reads the agent database and never calls Gmail or the AI model.
 
 **Demo only.** One shared password, test mailboxes, no production data.
 
@@ -30,7 +30,7 @@ The top bar always shows which mode is active:
 
 | Badge | When | Behaviour |
 |---|---|---|
-| Mock mode: all data SIMULATED | `AGENT_BASE_URL=mock` | Fake agent, no Gmail or Claude |
+| Mock mode: all data SIMULATED | `AGENT_BASE_URL=mock` | Fake agent, no Gmail or AI |
 | Test-live | Real agent with `TEST_MODE` on (`GET /v1/health` → `test_mode: true`) | Run check now may skip the business-day wait, only for the agent's allowlisted test mailboxes |
 | Live: demo timing disabled | Real agent with `TEST_MODE` off | Normal timing and send windows; a banner explains that Run check now will not skip the wait |
 
