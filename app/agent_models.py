@@ -20,37 +20,37 @@ SCENARIO_GUIDE: dict[str, dict[str, str | bool | None]] = {
         "label": "No reply",
         "baseline": None,
         "requires_trigger": False,
-        "help": "Baseline is the last message the owner sent in the thread. Pick or paste the thread.",
+        "help": "The wait starts from the last message the owner sent in the thread. Pick or paste the thread.",
     },
     "new_lead": {
         "label": "New lead",
         "baseline": "lead_created_at",
         "requires_trigger": False,
-        "help": "Baseline is when the lead was created or the inquiry arrived. Required if there is no thread yet.",
+        "help": "The wait starts when the lead came in. Required if there is no thread yet.",
     },
     "post_demo": {
         "label": "Post demo",
         "baseline": "demo_completed_at",
         "requires_trigger": True,
-        "help": "Baseline is when the demo finished. Put what was discussed and promised in the notes.",
+        "help": "The wait starts from when the demo finished. Put what was discussed and promised in the notes.",
     },
     "proposal_sent": {
         "label": "Proposal sent",
         "baseline": "proposal_sent_at",
         "requires_trigger": True,
-        "help": "Baseline is when the proposal or quote was sent.",
+        "help": "The wait starts from when the proposal or quote was sent.",
     },
     "meeting_no_show": {
         "label": "Meeting no-show",
         "baseline": "no_show_recorded_at",
         "requires_trigger": True,
-        "help": "Baseline is when the no-show was recorded. Follow-up goes out at the next permitted slot that day.",
+        "help": "The wait starts when the no-show was recorded. Sends at the next allowed slot that day.",
     },
     "custom": {
         "label": "Custom",
         "baseline": "scenario_trigger_at",
         "requires_trigger": True,
-        "help": "Give a goal in plain words, a wait and a baseline time.",
+        "help": "Give a goal in plain words and when the wait should start.",
     },
 }
 

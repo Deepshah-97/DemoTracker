@@ -32,15 +32,30 @@ log = logging.getLogger("dashboard")
 BASE = Path(__file__).parent
 templates = Jinja2Templates(directory=BASE / "templates")
 
-BOARD_COLUMNS = [
-    ("waiting", "Waiting"),
-    ("draft_pending", "Draft pending"),
-    ("followed_up", "Followed up"),
-    ("replied", "Replied"),
-    ("stopped", "Stopped"),
-]
-EXTRA_LANE = ("exhausted", "error")
-STATUS_LABELS = dict(BOARD_COLUMNS) | {"exhausted": "Exhausted", "error": "Error"}
+STATUS_LABELS = {
+    "waiting": "Waiting",
+    "draft_pending": "Needs approval",
+    "followed_up": "Followed up",
+    "replied": "Client replied",
+    "stopped": "Stopped",
+    "exhausted": "No reply after all follow-ups",
+    "error": "Error",
+}
+# Home screen groups: what needs a person, what the agent is working on, what is finished.
+IN_PROGRESS = ("waiting", "followed_up", "draft_pending")
+FINISHED = ("replied", "stopped", "exhausted", "error")
+# Plain-English names for webhook events in the activity log.
+EVENT_LABELS = {
+    "draft.ready": "Draft ready for approval",
+    "draft.rejected": "Draft rejected",
+    "followup.sent": "Follow-up sent",
+    "task.replied": "Client replied",
+    "task.stopped": "Task stopped",
+    "task.exhausted": "All follow-ups sent",
+    "task.error": "Task error",
+    "user.disconnected": "Gmail disconnected",
+    "daily.summary": "Daily summary",
+}
 IDEM_RE = re.compile(r"^[A-Za-z0-9_-]{8,100}$")
 
 
@@ -135,12 +150,16 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
             "demo_on": demo_on,
             "status": app.state.status,
             "status_labels": STATUS_LABELS,
+            "event_labels": EVENT_LABELS,
             "scenario_guide": SCENARIO_GUIDE,
             "new_key": lambda: uuid.uuid4().hex,
             "path": request.url.path,
             "webhook_url": settings.webhook_url,
         }
         return templates.TemplateResponse(request, name, base_ctx | ctx, status_code=status_code)
+
+    def safe_back(back: str, default: str = "/") -> str:
+        return back if back.startswith("/") and not back.startswith("//") else default
 
     def describe(exc: Exception) -> str:
         if isinstance(exc, AgentUnavailable):
@@ -253,45 +272,40 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
             q = select(db.WebhookEventRow).order_by(db.WebhookEventRow.seq.desc()).limit(limit)  # type: ignore[union-attr]
             return list(s.exec(q))
 
-    def board_ctx() -> dict:
-        cards = db.list_cards()
-        cols = {k: [c for c in cards if c.status == k] for k, _ in BOARD_COLUMNS}
-        extra = [c for c in cards if c.status in EXTRA_LANE]
-        return {"columns": BOARD_COLUMNS, "cols": cols, "extra": extra, "cards": cards}
+    def pending_approvals() -> list[db.ActionRow]:
+        with db.session() as s:
+            return list(
+                s.exec(select(db.ActionRow).where(db.ActionRow.action == "approve", db.ActionRow.state == "accepted"))
+            )
 
-    def counters() -> dict[str, int]:
+    async def home(request: Request):
+        """The single home screen: approval inbox, tasks in progress, finished tasks."""
+        drafts, error = [], None
+        if not app.state.status.ok:
+            # Keep the outage banner up; Refresh or opening a task re-checks the agent.
+            error = "Drafts can't be loaded while the agent is unavailable. Press Refresh to try again."
+        else:
+            try:
+                drafts = await call(agent().list_drafts())
+            except (AgentError, AgentUnavailable) as exc:
+                error = describe(exc)
         cards = db.list_cards()
-        return {
-            "waiting": sum(c.status in ("waiting", "followed_up") and not c.paused for c in cards),
-            "drafts": sum(c.status == "draft_pending" for c in cards),
-            "sent": sum(c.followup_count for c in cards),
-            "replied": sum(c.status == "replied" for c in cards),
-        }
-
-    @app.get("/", response_class=HTMLResponse, dependencies=authed)
-    async def overview(request: Request):
-        cards = db.list_cards()
-        runnable = [c for c in cards if c.status in ("waiting", "followed_up") and not c.paused][:6]
         return render(
             request,
-            "overview.html",
-            counters=counters(),
-            runnable=runnable,
-            activity=recent_events(10),
+            "home.html",
+            drafts=drafts,
+            drafts_error=error,
+            pending=pending_approvals(),
+            cards_by_id={c.agent_task_id: c for c in cards},
+            in_progress=[c for c in cards if c.status in IN_PROGRESS],
+            finished=[c for c in cards if c.status in FINISHED],
+            cards=cards,
             events=recent_events(),
         )
 
-    @app.get("/partials/counters", response_class=HTMLResponse, dependencies=authed)
-    async def counters_partial(request: Request):
-        return render(request, "partials/counters.html", counters=counters())
-
-    @app.get("/tasks", response_class=HTMLResponse, dependencies=authed)
-    async def tasks_page(request: Request):
-        return render(request, "tasks.html", events=recent_events(), **board_ctx())
-
-    @app.get("/partials/board", response_class=HTMLResponse, dependencies=authed)
-    async def board_partial(request: Request):
-        return render(request, "partials/board.html", **board_ctx())
+    # "/tasks" and "/drafts" were separate pages; they now open the same home screen so old links work.
+    for _path in ("/", "/tasks", "/drafts"):
+        app.add_api_route(_path, home, methods=["GET"], response_class=HTMLResponse, dependencies=authed)
 
     @app.post("/refresh", dependencies=mutate)
     async def refresh(request: Request, back: str = Form("/tasks")):
@@ -352,7 +366,7 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
                     raise ValueError
                 trigger_iso = dt.astimezone(UTC).isoformat()
             except ValueError:
-                errors.append("Baseline time must be a valid date and time.")
+                errors.append('The "When?" time must be a valid date and time.')
         if guide is None:
             errors.append("Choose a scenario.")
         elif guide["requires_trigger"] and not trigger_iso:
@@ -448,6 +462,13 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
         if task is None and card is None:
             raise HTTPException(404, "Task not found")
         rejected = bool(task and task.paused and (task.pause_reason or "") == "draft_rejected")
+        drafts: list = []
+        if task and task.status == "draft_pending":
+            try:
+                drafts = [d for d in await call(agent().list_drafts()) if d.task_id == task_id]
+            except (AgentError, AgentUnavailable):
+                drafts = []
+        sending = any(a.target_id == task_id for a in pending_approvals())
         return render(
             request,
             "task_detail.html",
@@ -456,6 +477,8 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
             error=error,
             task_events=events,
             rejected=rejected,
+            drafts=drafts,
+            sending=sending,
             events=recent_events(),
         )
 
@@ -483,15 +506,14 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
         return redirect(back or f"/tasks/{task_id}")
 
     def run_message() -> str:
-        demo_on = db.get_setting("demo_mode", "off") == "on"
         if settings.mock_mode:
-            return "Check requested. The SIMULATED result will appear in the live panel in a few seconds."
-        if demo_on and not app.state.status.test_mode:
+            return "Check requested. The SIMULATED result will appear in a few seconds."
+        if not app.state.status.test_mode:
             return (
                 "Check requested. The agent's TEST_MODE is off, so normal business-day timing and send "
-                "windows still apply; the demo switch cannot override them."
+                "windows still apply."
             )
-        return "Check requested. If a follow-up is due, a draft will appear for approval."
+        return "Check requested. If a follow-up is due, a draft will appear for your approval in a few seconds."
 
     @app.post("/tasks/{task_id}/run", dependencies=mutate)
     async def run_now(request: Request, task_id: str, back: str = Form("")):
@@ -556,22 +578,6 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
         return redirect(f"/tasks/{task_id}")
 
     # Drafts --------------------------------------------------------------------------------
-    @app.get("/drafts", response_class=HTMLResponse, dependencies=authed)
-    async def drafts_page(request: Request):
-        drafts, error = [], None
-        try:
-            drafts = await call(agent().list_drafts())
-        except (AgentError, AgentUnavailable) as exc:
-            error = describe(exc)
-        with db.session() as s:
-            pending = list(
-                s.exec(select(db.ActionRow).where(db.ActionRow.action == "approve", db.ActionRow.state == "accepted"))
-            )
-        cards = {c.agent_task_id: c for c in db.list_cards()}
-        return render(
-            request, "drafts.html", drafts=drafts, error=error, pending=pending, cards=cards, events=recent_events()
-        )
-
     @app.post("/drafts/{draft_id}/approve", dependencies=mutate)
     async def approve(
         request: Request,
@@ -581,6 +587,7 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
         body: str = Form(""),
         original_subject: str = Form(""),
         original_body: str = Form(""),
+        back: str = Form("/"),
     ):
         form = await request.form()
         key = str(form.get("idem", ""))
@@ -603,10 +610,12 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
             flash(request, "Already approved; it will not be sent twice.", "info")
         else:
             flash(request, describe(result) + " The draft was not sent.", "error")
-        return redirect("/drafts")
+        return redirect(safe_back(back))
 
     @app.post("/drafts/{draft_id}/reject", dependencies=mutate)
-    async def reject(request: Request, draft_id: str, task_id: str = Form(""), feedback: str = Form("")):
+    async def reject(
+        request: Request, draft_id: str, task_id: str = Form(""), feedback: str = Form(""), back: str = Form("/")
+    ):
         form = await request.form()
         key = str(form.get("idem", ""))
         outcome, result = await idempotent(
@@ -623,7 +632,7 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
             flash(request, "Already rejected.", "info")
         else:
             flash(request, describe(result), "error")
-        return redirect("/drafts")
+        return redirect(safe_back(back))
 
     # Team ----------------------------------------------------------------------------------
     @app.get("/team", response_class=HTMLResponse, dependencies=authed)
