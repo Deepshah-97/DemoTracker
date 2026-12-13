@@ -20,7 +20,7 @@ SCENARIO_GUIDE: dict[str, dict[str, str | bool | None]] = {
         "label": "No reply",
         "baseline": None,
         "requires_trigger": False,
-        "help": "The wait starts from the last message the owner sent in the thread. Pick or paste the thread.",
+        "help": "The wait starts from the last email the sender sent the client.",
     },
     "new_lead": {
         "label": "New lead",
