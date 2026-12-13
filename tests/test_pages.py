@@ -131,7 +131,7 @@ def test_team_connect_redirects_only_to_https(dash, agent_mock):
 
 def test_thread_picker_falls_back_when_endpoint_missing(dash, agent_mock):
     agent_mock.get("/v1/users/usr_1/threads").respond(404, json={"error": {"code": "not_found", "message": "x"}})
-    r = dash.c.get("/partials/threads", params={"owner_email": "sender@company.test"})
+    r = dash.c.get("/partials/threads", params={"owner_email": "sender@company.test", "client_email": "p@client.test"})
     assert "Paste a thread ID" in r.text
 
 
@@ -197,7 +197,7 @@ def test_revoked_gmail_error_is_explained(dash, agent_mock):
     agent_mock.get("/v1/users/usr_1/threads").respond(
         409, json={"error": {"code": "gmail_disconnected", "message": "Gmail access was revoked; reconnect"}}
     )
-    r = dash.c.get("/partials/threads", params={"owner_email": "sender@company.test"})
+    r = dash.c.get("/partials/threads", params={"owner_email": "sender@company.test", "client_email": "p@client.test"})
     assert "Reconnect Gmail" in r.text and "Agent said" not in r.text
 
 
@@ -214,3 +214,24 @@ def test_blank_client_name_still_renders(dash, agent_mock):
     )
     dash.post("/refresh", {"back": "/"})
     assert dash.c.get("/").status_code == 200
+
+
+def test_thread_picker_only_searches_the_clients_emails(dash, agent_mock):
+    route = agent_mock.get("/v1/users/usr_1/threads").respond(
+        json={"data": [{"thread_id": "t1", "subject": "Demo recap", "last_sender": "p@client.test"}]}
+    )
+    r = dash.c.get("/partials/threads", params={"owner_email": "sender@company.test"})
+    assert not route.called and "Type the client's email" in r.text
+    r = dash.c.get("/partials/threads", params={"owner_email": "sender@company.test", "client_email": "p@client.test"})
+    assert route.calls[0].request.url.params["q"] == "(from:p@client.test OR to:p@client.test)"
+    assert "Demo recap" in r.text and "Find it automatically" in r.text
+
+
+def test_create_task_uses_picked_thread(dash, agent_mock):
+    import json
+
+    from .test_actions import CREATE_FORM
+
+    route = agent_mock.post("/v1/tasks").respond(201, json=task_json("tsk_9"))
+    dash.post("/tasks", CREATE_FORM | {"thread_pick": "t1", "idem": "create-key-thread1"}, follow_redirects=False)
+    assert json.loads(route.calls[0].request.content)["gmail_thread_id"] == "t1"
