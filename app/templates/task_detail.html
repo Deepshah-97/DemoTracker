@@ -40,6 +40,13 @@
     <p class="text-sm text-slate-600">The agent can't be reached right now, so actions are unavailable. This page refreshes when it is back.</p>
   {% elif sending %}
     <p class="text-sm"><span class="spin" style="display:inline-block"></span> Approved. Waiting for the agent to confirm the send.</p>
+  {% elif task.paused and not finished %}
+    {% if rejected %}
+      <p class="text-sm text-slate-700 mb-3">The last draft was rejected and kept in the audit history. The task is paused. Update the notes below if needed, then press <strong>Resume</strong> and the agent will redraft the same follow-up.</p>
+    {% else %}
+      <p class="text-sm text-slate-700 mb-3">This task is paused, so the agent won't check or send anything.</p>
+    {% endif %}
+    {{ action("/tasks/" ~ tid ~ "/resume", "Resume", "btn btn-primary") }}
   {% elif status_val == "draft_pending" and drafts %}
     <p class="text-sm text-slate-600 mb-3">The AI wrote a follow-up. Read it, edit if you like, then approve it to send.</p>
     {% for d in drafts %}{% with back = "/tasks/" ~ tid %}{% include "partials/draft_form.html" %}{% endwith %}{% endfor %}
@@ -52,13 +59,6 @@
       {% elif status_val == "stopped" %}This task was stopped{% if task.stop_reason %} ({{ task.stop_reason }}){% endif %}. Nothing else will be sent.
       {% else %}Something went wrong{% if task.error_message %}: {{ task.error_message }}{% endif %}.{% endif %}
     </p>
-  {% elif task.paused %}
-    {% if rejected %}
-      <p class="text-sm text-slate-700 mb-3">The last draft was rejected and kept in the audit history. The task is paused. Update the notes below if needed, then press <strong>Resume</strong> and the agent will redraft the same follow-up.</p>
-    {% else %}
-      <p class="text-sm text-slate-700 mb-3">This task is paused, so the agent won't check or send anything.</p>
-    {% endif %}
-    {{ action("/tasks/" ~ tid ~ "/resume", "Resume", "btn btn-primary") }}
   {% else %}
     <p class="text-sm text-slate-700 mb-3">
       {% if status_val == "followed_up" %}Follow-up {{ t.followup_count }} of {{ t.max_followups }} sent. {% endif %}
@@ -76,7 +76,7 @@
 <details class="mb-4">
   <summary class="text-sm text-slate-500 cursor-pointer">More actions</summary>
   <div class="flex flex-wrap gap-2 mt-2">
-    {% if not task.paused %}{{ action("/tasks/" ~ tid ~ "/pause", "Pause") }}{% endif %}
+    {% if task.paused %}{{ action("/tasks/" ~ tid ~ "/resume", "Resume") }}{% else %}{{ action("/tasks/" ~ tid ~ "/pause", "Pause") }}{% endif %}
     {{ action("/tasks/" ~ tid ~ "/events", "Meeting booked (stop)", "btn", '<input type="hidden" name="type" value="meeting_booked">') }}
     {{ action("/tasks/" ~ tid ~ "/stop", "Stop task", "btn btn-danger") }}
     {% if mock %}

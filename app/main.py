@@ -150,7 +150,6 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
             "demo_on": demo_on,
             "status": app.state.status,
             "status_labels": STATUS_LABELS,
-            "event_labels": EVENT_LABELS,
             "scenario_guide": SCENARIO_GUIDE,
             "new_key": lambda: uuid.uuid4().hex,
             "path": request.url.path,
@@ -909,5 +908,7 @@ def _fmt_time(value: str | None) -> str:
 templates.env.filters["pretty"] = display_payload
 templates.env.filters["when"] = _fmt_time
 templates.env.globals["json_loads"] = json.loads
+# Global so partials rendered outside render() (the SSE event stream) can use it too.
+templates.env.globals["event_labels"] = EVENT_LABELS
 
 app_factory = create_app
