@@ -95,9 +95,9 @@ def test_rejected_draft_marks_card_paused(dash):
 def test_exhausted_after_final_send(dash):
     dash.webhook(event("followup.sent", task_status="exhausted", followup_count=2))
     dash.webhook(event("task.exhausted", task_status="exhausted", followup_count=2))
-    html = dash.c.get("/partials/board").text
-    lane = html.split("Exhausted / Error")[1]
-    assert "Priya Shah" in lane
+    html = dash.c.get("/").text
+    finished = html.split("Finished")[1]
+    assert "Priya Shah" in finished and "No reply after all follow-ups" in finished
 
 
 def test_event_for_unknown_task_triggers_detail_fetch(dash, agent_mock):
