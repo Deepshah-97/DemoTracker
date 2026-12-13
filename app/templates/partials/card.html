@@ -1,24 +1,31 @@
 {# One task row on the home screen. Needs `c` (a cached task card). #}
-<div class="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
-  <a href="/tasks/{{ c.agent_task_id }}" class="min-w-0 flex-1 hover:underline-offset-2 group">
-    <div class="flex items-center gap-2">
-      <span class="font-medium text-slate-900 truncate group-hover:underline">{{ c.client_name or c.client_email }}</span>
-      {% if c.client_company %}<span class="text-slate-500 truncate">{{ c.client_company }}</span>{% endif %}
-      {% if c.paused %}<span class="pill pill-paused">Paused</span>{% endif %}
+{% set who = c.client_name or c.client_email or "?" %}
+{% set initials = (who.split()[0][0] ~ (who.split()[1][0] if who.split() | length > 1 else "")) | upper %}
+{% set pct = ((c.followup_count / c.max_followups) * 100) | round | int if c.max_followups else 0 %}
+<div class="task-card status-{{ c.status }} {{ 'is-paused' if c.paused }} fade-in" id="card-{{ c.agent_task_id }}">
+  <a href="/tasks/{{ c.agent_task_id }}" class="avatar av-{{ (who | length) % 6 }}" aria-hidden="true">{{ initials }}</a>
+  <a href="/tasks/{{ c.agent_task_id }}" class="min-w-0 flex-1 group">
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="font-semibold text-slate-900 truncate group-hover:text-indigo-700">{{ who }}</span>
+      {% if c.client_company %}<span class="text-slate-500 text-sm truncate">{{ c.client_company }}</span>{% endif %}
+      <span class="pill pill-{{ c.status }}">{% if c.status == "draft_pending" %}<span class="live-dot"></span>{% endif %}{{ status_labels.get(c.status, c.status) }}</span>
+      {% if c.paused %}<span class="pill pill-paused">&#10074;&#10074; Paused</span>{% endif %}
       {% if c.simulated %}<span class="pill pill-sim">SIM</span>{% endif %}
     </div>
-    <div class="text-xs text-slate-500 mt-0.5">
-      <span class="pill pill-{{ c.status }}">{{ status_labels.get(c.status, c.status) }}</span>
-      {{ scenario_guide[c.scenario].label if c.scenario in scenario_guide else c.scenario }}
-      &middot; {{ c.followup_count }} of {{ c.max_followups }} follow-ups sent
-      {% if c.status in ("waiting", "followed_up") and not c.paused %}&middot; next check {{ c.next_check_at | when }}{% endif %}
-      {% if c.status == "followed_up" and c.followup_count < c.max_followups %}&middot; more follow-ups possible{% endif %}
-      &middot; {{ c.external_id }}
+    <div class="text-xs text-slate-500 mt-1 flex flex-wrap gap-x-3 gap-y-1">
+      <span>{{ scenario_guide[c.scenario].label if c.scenario in scenario_guide else c.scenario }}</span>
+      {% if c.status in ("waiting", "followed_up") and not c.paused %}<span>&#9201; next check {{ c.next_check_at | when }}</span>{% endif %}
+      {% if c.status == "followed_up" and c.followup_count < c.max_followups %}<span>more follow-ups possible</span>{% endif %}
+      <span class="text-slate-400">{{ c.external_id }}</span>
+    </div>
+    <div class="mt-2 flex items-center gap-2 max-w-xs" title="{{ c.followup_count }} of {{ c.max_followups }} follow-ups sent">
+      <div class="progress"><span style="width: {{ pct }}%"></span></div>
+      <span class="text-[11px] text-slate-500 shrink-0">{{ c.followup_count }}/{{ c.max_followups }} sent</span>
     </div>
   </a>
   <div class="shrink-0">
     {% if c.status == "draft_pending" %}
-      <a href="/tasks/{{ c.agent_task_id }}" class="btn btn-primary">Review draft</a>
+      <a href="/tasks/{{ c.agent_task_id }}" class="btn btn-primary btn-glow">Review draft &rarr;</a>
     {% elif c.paused and c.status in ("waiting", "followed_up") %}
       <a href="/tasks/{{ c.agent_task_id }}" class="btn">Open to resume</a>
     {% elif c.status in ("waiting", "followed_up") %}
@@ -26,10 +33,10 @@
         <input type="hidden" name="csrf_token" value="{{ csrf }}">
         <input type="hidden" name="idem" value="{{ new_key() }}">
         <input type="hidden" name="back" value="/">
-        <button class="btn"><span class="spin"></span>Run check now</button>
+        <button class="btn btn-accent"><span class="spin"></span>&#9654; Run check now</button>
       </form>
     {% else %}
-      <a href="/tasks/{{ c.agent_task_id }}" class="btn">View</a>
+      <a href="/tasks/{{ c.agent_task_id }}" class="btn btn-ghost">View &rarr;</a>
     {% endif %}
   </div>
 </div>

@@ -1,18 +1,23 @@
 {% set p = json_loads(e.payload) %}
-<details class="px-4 py-2.5 text-sm event-new" id="evt-{{ e.seq }}">
-  <summary class="cursor-pointer list-none">
-    <div class="flex items-center gap-2">
-      <span class="text-green-600" title="Signature verified (HMAC-SHA256)">&#10003;</span>
-      <span class="font-semibold text-slate-900">{{ event_labels.get(e.event, e.event) }}</span>
-      {% if e.simulated %}<span class="pill pill-sim">SIMULATED</span>{% endif %}
-      <span class="ml-auto text-xs text-slate-500">{{ e.received_at | when }}</span>
-    </div>
-    <div class="text-xs text-slate-500 mt-0.5 pl-5">
-      <code>{{ e.event }}</code>
-      {% if p.external_id %} &middot; {{ p.external_id }}{% endif %}
-      {% if p.task_status %} &middot; {{ p.task_status }}{% endif %}
-      {% if p.data and p.data.subject %} &middot; {{ p.data.subject }}{% endif %}
-    </div>
+{% set look = {
+  "draft.ready": ("&#9993;", "amber"), "draft.rejected": ("&#8634;", "rose"), "followup.sent": ("&#10148;", "sky"),
+  "task.replied": ("&#127881;", "emerald"), "task.stopped": ("&#9632;", "slate"), "task.exhausted": ("&#8987;", "violet"),
+  "task.error": ("&#9888;", "rose"), "user.disconnected": ("&#9889;", "rose"), "daily.summary": ("&#128202;", "indigo"),
+}.get(e.event, ("&#8226;", "slate")) %}
+<details class="ev event-new" id="evt-{{ e.seq }}">
+  <summary class="cursor-pointer list-none flex gap-3">
+    <span class="ev-icon tone-{{ look[1] }}">{{ look[0] | safe }}</span>
+    <span class="min-w-0 flex-1">
+      <span class="flex items-center gap-2">
+        <span class="ev-label font-semibold text-slate-900">{{ event_labels.get(e.event, e.event) }}</span>
+        {% if e.simulated %}<span class="pill pill-sim">SIM</span>{% endif %}
+        <time class="ml-auto text-xs text-slate-500 shrink-0" data-ts="{{ e.received_at }}">{{ e.received_at | when }}</time>
+      </span>
+      <span class="block text-xs text-slate-500 mt-0.5 truncate">
+        {% if p.data and p.data.subject %}{{ p.data.subject }} &middot; {% endif %}{% if p.external_id %}{{ p.external_id }} &middot; {% endif %}<code>{{ e.event }}</code>
+        <span class="text-emerald-600" title="Signature verified (HMAC-SHA256)">&#10003; signed</span>
+      </span>
+    </span>
   </summary>
   <pre class="json mt-2">{{ e.payload | pretty }}</pre>
 </details>

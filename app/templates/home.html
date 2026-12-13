@@ -1,67 +1,132 @@
 {% extends "base.html" %}
 {% block title %}Home · Follow-Up Demo{% endblock %}
 {% block content %}
-<div hx-get="/" hx-trigger="sse:tasks[!window.draftEdited] delay:400ms" hx-select="#home-body" hx-target="#home-body" hx-swap="outerHTML"></div>
-<div id="home-body" class="max-w-4xl mx-auto" data-draft-guard>
+<div hx-get="/" hx-trigger="sse:tasks[!window.draftEdited] delay:400ms" hx-select="#home-body" hx-target="#home-body" hx-swap="outerHTML settle:300ms"></div>
+<div id="home-body" class="max-w-5xl mx-auto" data-draft-guard>
+{% set step = 3 if drafts or pending else (2 if cards else 1) %}
 
-<div class="flex flex-wrap items-center gap-2 mb-4">
-  <h1 class="text-xl font-semibold">Follow-ups</h1>
+{# Header -------------------------------------------------------------------------------- #}
+<div class="flex flex-wrap items-end gap-3 mb-5">
+  <div>
+    <h1 class="text-2xl font-bold text-slate-900">Follow-ups</h1>
+    <p class="text-sm text-slate-500">
+      {% if drafts %}<span class="font-medium text-amber-700">{{ drafts | length }} draft{{ 's' if drafts | length != 1 }} waiting for you.</span>
+      {% elif in_progress %}The agent is watching {{ in_progress | length }} conversation{{ 's' if in_progress | length != 1 }} for replies.
+      {% elif cards %}Everything is wrapped up. Start another follow-up any time.
+      {% else %}Let's get your first quiet client talking again.{% endif %}
+    </p>
+  </div>
   <form method="post" action="/refresh" class="ml-auto" hx-disabled-elt="find button">
     <input type="hidden" name="csrf_token" value="{{ csrf }}"><input type="hidden" name="back" value="/">
-    <button class="text-sm text-slate-500 hover:text-slate-900 flex items-center gap-1" title="Re-sync every task with the agent"><span class="spin"></span>Refresh</button>
+    <button class="btn btn-ghost" title="Re-sync every task with the agent"><span class="spin"></span><span class="refresh-icon">&#8635;</span> Refresh</button>
   </form>
 </div>
 
-<ol class="steps card p-3 mb-6 grid grid-cols-1 sm:grid-cols-4 gap-2 text-sm text-slate-600">
-  <li class="flex items-center">Create a task for a quiet client</li>
-  <li class="flex items-center">Press Run check now</li>
-  <li class="flex items-center">Approve the draft the AI writes</li>
-  <li class="flex items-center">Agent sends it and stops when they reply</li>
+{# Gmail needs reconnecting ----------------------------------------------------------------- #}
+{% for u in disconnected %}
+  <div class="reconnect fade-in" role="alert">
+    <span class="ev-icon tone-rose">&#9889;</span>
+    <div class="min-w-0 flex-1 text-sm">
+      <div class="font-semibold text-rose-900">{{ u.name }}'s Gmail needs reconnecting</div>
+      <div class="text-rose-800">Google signed it out, so the agent can't read or send email for {{ u.email }} and their tasks are paused. Reconnect and they pick up where they left off.</div>
+    </div>
+    <form method="post" action="/team/{{ u.id }}/connect" hx-boost="false">
+      <input type="hidden" name="csrf_token" value="{{ csrf }}">
+      <button class="btn btn-primary">Reconnect Gmail</button>
+    </form>
+  </div>
+{% endfor %}
+
+{# Live stat tiles ----------------------------------------------------------------------- #}
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+  {% for key, label, icon, tone, href in [
+      ("approval", "Need approval", "&#9993;", "amber", "#approval"),
+      ("active", "Being watched", "&#128065;", "indigo", "#in-progress"),
+      ("sent", "Follow-ups sent", "&#10148;", "sky", "#in-progress"),
+      ("replied", "Clients replied", "&#127881;", "emerald", "#finished")] %}
+    <a href="{{ href }}" class="stat stat-{{ tone }} {{ 'stat-hot' if key == 'approval' and stats[key] }}">
+      <span class="stat-icon">{{ icon | safe }}</span>
+      <span class="stat-num" data-count="{{ stats[key] }}">{{ stats[key] }}</span>
+      <span class="stat-label">{{ label }}</span>
+    </a>
+  {% endfor %}
+</div>
+
+{# Step guide: highlights where you are ------------------------------------------------- #}
+<ol class="flow mb-8">
+  {% for title, sub in [
+      ("Create a task", "Who went quiet and what you discussed"),
+      ("Run a check", "The agent looks for a reply"),
+      ("Approve the draft", "Edit it if you like, then send"),
+      ("Sit back", "It stops the moment they reply")] %}
+    <li class="flow-step {{ 'is-done' if loop.index < step }} {{ 'is-current' if loop.index == step }}">
+      <span class="flow-dot">{% if loop.index < step %}&#10003;{% else %}{{ loop.index }}{% endif %}</span>
+      <span><span class="block font-semibold">{{ title }}</span><span class="block text-xs opacity-75">{{ sub }}</span></span>
+    </li>
+  {% endfor %}
 </ol>
 
+{% if not cards and not drafts %}
+{# First-run empty state -------------------------------------------------------------- #}
+<section class="hero mb-8">
+  <div class="hero-art" aria-hidden="true">
+    <span class="bubble b1">&#128172;</span><span class="bubble b2">&#9993;</span><span class="bubble b3">&#10024;</span>
+  </div>
+  <h2 class="text-xl font-bold text-slate-900">No follow-ups yet</h2>
+  <p class="text-slate-600 mt-1 max-w-md mx-auto">Add a client who went quiet after a demo, proposal or no-show. The agent writes the nudge, you approve it, and it stops as soon as they reply.</p>
+  <a href="/tasks/new" class="btn btn-primary btn-lg mt-5">+ Create your first task</a>
+  {% if mock %}<p class="text-xs text-slate-500 mt-3">Mock mode adds sample tasks on start, so try Refresh if this stays empty.</p>{% endif %}
+</section>
+{% else %}
+
 {# 1. Things that need a person ------------------------------------------------------------ #}
-<section class="mb-8">
-  <h2 class="font-semibold mb-2">Needs your approval {% if drafts %}<span class="pill pill-draft_pending ml-1">{{ drafts | length }}</span>{% endif %}</h2>
+<section id="approval" class="mb-8">
+  <h2 class="section-title">
+    <span class="section-dot bg-amber-500 {{ 'animate-ping-slow' if drafts }}"></span>Needs your approval
+    {% if drafts %}<span class="pill pill-draft_pending">{{ drafts | length }}</span>{% endif %}
+  </h2>
   {% if drafts_error %}<div class="card border-red-300 bg-red-50 p-3 mb-3 text-sm text-red-800" role="alert">{{ drafts_error }}</div>{% endif %}
   {% for a in pending %}
     {% set c = cards_by_id.get(a.target_id) %}
-    <div class="card p-3 mb-2 text-sm flex items-center gap-2">
+    <div class="card p-3 mb-2 text-sm flex items-center gap-2 border-sky-200 bg-sky-50 fade-in">
       <span class="spin" style="display:inline-block"></span>
       <span>{{ c.client_name if c else a.target_id }}{% if c %} &middot; {{ c.external_id }}{% endif %}</span>
-      <span class="ml-auto text-xs text-slate-500">Approved, waiting for the agent to confirm the send</span>
+      <span class="ml-auto text-xs text-sky-800">Approved, waiting for the agent to confirm the send</span>
     </div>
   {% endfor %}
   {% for d in drafts %}
-    {% with back = "/" %}{% include "partials/draft_form.html" %}{% endwith %}
+    <div class="fade-in">{% with back = "/" %}{% include "partials/draft_form.html" %}{% endwith %}</div>
   {% else %}
-    {% if not drafts_error %}<p class="text-sm text-slate-500">No drafts waiting. Press Run check now on a task below and a draft will show up here.</p>{% endif %}
+    {% if not drafts_error %}
+      <div class="empty-line">&#9989; No drafts waiting, you're all caught up. Press <strong>Run check now</strong> on a task below and any draft lands here.</div>
+    {% endif %}
   {% endfor %}
 </section>
 
 {# 2. Work the agent is doing ------------------------------------------------------------- #}
-<section class="mb-8">
-  <h2 class="font-semibold mb-2">In progress <span class="text-slate-400 font-normal text-sm">{{ in_progress | length }}</span></h2>
-  <div class="card divide-y divide-slate-100">
+<section id="in-progress" class="mb-8">
+  <h2 class="section-title"><span class="section-dot bg-indigo-500"></span>In progress <span class="text-slate-400 font-normal text-sm">{{ in_progress | length }}</span></h2>
+  <div class="space-y-2">
     {% for c in in_progress %}{% include "partials/card.html" %}{% else %}
-      <p class="px-4 py-6 text-sm text-slate-500">Nothing in progress. Press <a href="/tasks/new" class="underline">+ New task</a> to follow up with a client who went quiet.</p>
+      <div class="empty-line">Nothing in progress. <a href="/tasks/new" class="font-medium text-indigo-700 hover:underline">+ New task</a> to follow up with someone who went quiet.</div>
     {% endfor %}
   </div>
 </section>
 
 {# 3. Done ------------------------------------------------------------------------------- #}
-<section>
+<section id="finished">
   <details {{ 'open' if finished and not in_progress }}>
-    <summary class="font-semibold mb-2 cursor-pointer">Finished <span class="text-slate-400 font-normal text-sm">{{ finished | length }}</span></summary>
-    <div class="card divide-y divide-slate-100">
+    <summary class="section-title cursor-pointer"><span class="section-dot bg-emerald-500"></span>Finished <span class="text-slate-400 font-normal text-sm">{{ finished | length }}</span></summary>
+    <div class="space-y-2">
       {% for c in finished %}{% include "partials/card.html" %}{% else %}
-        <p class="px-4 py-6 text-sm text-slate-500">No finished tasks yet. A task finishes when the client replies, you stop it, or every follow-up has been sent.</p>
+        <div class="empty-line">No finished tasks yet. A task finishes when the client replies, you stop it, or every follow-up has been sent.</div>
       {% endfor %}
     </div>
   </details>
 </section>
+{% endif %}
 </div>
 <script>
-  // Don't refresh the page under someone who is editing a draft; reset after any submit.
   window.draftEdited = false;
   if (!window.draftGuard) {
     window.draftGuard = true;
