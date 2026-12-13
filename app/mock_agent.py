@@ -2,7 +2,7 @@
 
 It serves the same v1.1 HTTP contract in-process (via httpx.ASGITransport), so the dashboard
 exercises exactly the code path it uses against the real agent. Every record and event it
-produces is SIMULATED: it never calls Gmail or Claude and never sends a real email.
+produces is SIMULATED: it never calls Gmail or the AI model and never sends a real email.
 """
 
 import asyncio
