@@ -155,5 +155,16 @@ def test_mock_connect_gmail(mock_dash):
 def test_mock_agent_has_no_network_clients():
     import app.mock_agent as m
 
+    import ast
+
     src = open(m.__file__).read()
-    assert "googleapiclient" not in src and "anthropic" not in src and "httpx.AsyncClient" not in src
+    imported = set()
+    for node in ast.walk(ast.parse(src)):
+        if isinstance(node, ast.Import):
+            imported |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            imported.add(node.module.split(".")[0])
+    # Only the standard library and FastAPI: no Gmail, AI model or outbound HTTP clients.
+    allowed = {"asyncio", "json", "re", "uuid", "collections", "datetime", "typing", "fastapi"}
+    assert imported <= allowed, imported - allowed
+    assert "httpx.AsyncClient" not in src

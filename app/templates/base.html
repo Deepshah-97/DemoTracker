@@ -48,7 +48,7 @@
       </div>
     </div>
     {% if mock %}
-      <div class="bg-amber-100 text-amber-900 text-xs px-4 py-1.5">Mock mode. Every task, draft, email and webhook here is SIMULATED. Nothing touches Gmail or Claude.</div>
+      <div class="bg-amber-100 text-amber-900 text-xs px-4 py-1.5">Mock mode. Every task, draft, email and webhook here is SIMULATED. Nothing touches Gmail or the AI model.</div>
     {% elif status.ok and not status.test_mode %}
       <div class="bg-amber-100 text-amber-900 text-xs px-4 py-1.5">The agent's TEST_MODE is off, so normal business-day timing and send windows apply. Run check now will not skip the wait.</div>
     {% endif %}
