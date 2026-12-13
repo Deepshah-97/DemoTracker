@@ -352,7 +352,13 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
         )
 
     @app.get("/partials/threads", response_class=HTMLResponse, dependencies=authed)
-    async def threads_partial(request: Request, owner_email: str = "", q: str = ""):
+    async def threads_partial(request: Request, owner_email: str = "", client_email: str = "", q: str = ""):
+        """Recent Gmail conversations between the sender and this client, for the New task form."""
+        client_email = client_email.strip()
+        if not q:
+            if not re.fullmatch(r"[^@\s\"()]+@[^@\s\"()]+\.[^@\s\"()]+", client_email):
+                return render(request, "partials/threads.html", threads=[], note=None, waiting=True, client_email="")
+            q = f"(from:{client_email} OR to:{client_email})"
         users = await load_users()
         user = next((u for u in users if u.email == owner_email), None)
         threads, note = [], None
@@ -360,10 +366,12 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
             try:
                 threads = await call(agent().list_threads(user.id, q))
             except AgentNotFound:
-                note = "The agent has no thread picker yet. Paste a thread ID or leave it blank."
+                note = "The agent can't list emails yet. Leave this on automatic or paste a thread ID."
             except (AgentError, AgentUnavailable) as exc:
                 note = describe(exc)
-        return render(request, "partials/threads.html", threads=threads, note=note)
+        return render(
+            request, "partials/threads.html", threads=threads, note=note, waiting=False, client_email=client_email
+        )
 
     @app.post("/tasks", dependencies=mutate)
     async def create_task(request: Request):

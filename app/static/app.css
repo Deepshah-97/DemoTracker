@@ -156,3 +156,17 @@ pre.json { white-space: pre-wrap; word-break: break-word; font-size: .72rem; bac
 [hidden] { display: none !important; }
 .draft-card { border-color: #fcd34d; box-shadow: 0 8px 24px rgb(245 158 11 / .12); }
 .reconnect { display: flex; align-items: center; gap: .8rem; padding: .85rem 1rem; margin-bottom: 1.25rem; border-radius: .8rem; border: 1px solid #fecdd3; background: linear-gradient(90deg, #fff1f2, #fff); }
+
+/* Email conversation picker */
+.thread-opt { display: flex; align-items: flex-start; gap: .6rem; padding: .6rem .75rem; border: 1px solid #e2e8f0; border-radius: .6rem; background: #fff; cursor: pointer; font-size: .875rem; transition: border-color .15s, background .15s; }
+.thread-opt:hover { border-color: #a5b4fc; }
+.thread-opt:has(input:checked) { border-color: #818cf8; background: #eef2ff; box-shadow: 0 0 0 3px rgb(129 140 248 / .15); }
+.thread-opt input { margin-top: .2rem; accent-color: #4f46e5; }
+.form-step-title { display: flex; align-items: center; gap: .6rem; font-weight: 700; color: #0f172a; margin-bottom: .9rem; }
+.form-step-title .flow-dot { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; }
+.choice { position: relative; display: flex; align-items: center; gap: .5rem; padding: .6rem .7rem; border: 1px solid #e2e8f0; border-radius: .65rem; cursor: pointer; font-size: .875rem; background: #fff; transition: all .15s; }
+.choice:hover { border-color: #a5b4fc; transform: translateY(-1px); }
+.choice input { position: absolute; opacity: 0; pointer-events: none; }
+.choice:has(input:checked) { border-color: #818cf8; background: linear-gradient(135deg, #eef2ff, #f5f3ff); box-shadow: 0 0 0 3px rgb(129 140 248 / .18); color: #1e1b4b; }
+.choice:has(input:focus-visible) { outline: 2px solid #6366f1; outline-offset: 2px; }
+.choice-icon { font-size: 1.1rem; }
