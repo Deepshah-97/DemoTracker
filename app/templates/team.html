@@ -18,13 +18,13 @@
         <div class="font-medium">{{ u.name }}</div>
         <div class="text-slate-500 text-xs">{{ u.email }}{% if u.timezone %} &middot; {{ u.timezone }}{% endif %}</div>
       </div>
-      <span class="pill {{ 'pill-replied' if u.gmail_connected else 'pill-error' }}">{{ 'Gmail connected' if u.gmail_connected else 'Gmail ' ~ (u.gmail_status or 'not connected').replace('_', ' ') }}</span>
+      <span class="pill {{ 'pill-replied' if u.gmail_connected else 'pill-error' }}">{{ 'Gmail connected' if u.gmail_connected else ('Gmail signed out by Google' if u.gmail_status == 'disconnected' else 'Gmail not connected') }}</span>
       <span class="pill pill-waiting">Send mode: {{ u.send_mode }}</span>
       {% if u.paused %}<span class="pill pill-paused">Paused</span>{% endif %}
       <div class="ml-auto flex flex-wrap gap-2">
         {% if not u.gmail_connected %}
           <form method="post" action="/team/{{ u.id }}/connect" hx-boost="false"><input type="hidden" name="csrf_token" value="{{ csrf }}">
-            <button class="btn btn-primary">Connect Gmail</button></form>
+            <button class="btn btn-primary">{{ 'Reconnect Gmail' if u.gmail_status == 'disconnected' else 'Connect Gmail' }}</button></form>
         {% endif %}
         {{ update(u.id, "send_mode", "auto" if u.send_mode == "approve" else "approve", "Switch to " ~ ("auto" if u.send_mode == "approve" else "approve")) }}
         {{ update(u.id, "paused", "false" if u.paused else "true", "Resume sends" if u.paused else "Pause sends") }}

@@ -1,5 +1,5 @@
 {# One draft waiting for approval. Needs `d` (the draft) and `back` (where to return after acting). #}
-<article class="card p-4 mb-3">
+<article class="card draft-card p-4 mb-3">
   <div class="flex flex-wrap items-center gap-2 mb-3 text-sm">
     <a href="/tasks/{{ d.task_id }}" class="font-semibold hover:underline">{{ d.client.name if d.client else d.external_id }}</a>
     <span class="text-slate-500">follow-up {{ d.sequence_number }}{% if d.client and d.client.email %} to {{ d.client.email }}{% endif %}</span>

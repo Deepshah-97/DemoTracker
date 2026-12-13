@@ -165,6 +165,11 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
             return "The agent is unreachable right now. Nothing was sent; showing cached data."
         if isinstance(exc, AgentAuthError):
             return f"The agent refused this request ({exc.status_code}): {exc.message}"
+        if isinstance(exc, AgentError) and exc.code == "gmail_disconnected":
+            return (
+                "Google has signed this sender's Gmail out, so the agent can't read or send email for them. "
+                "Open Team and press Reconnect Gmail; paused tasks resume on their own once it's connected."
+            )
         if isinstance(exc, AgentError):
             return f"Agent said: {exc.message}"
         return str(exc)
@@ -289,15 +294,25 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
             except (AgentError, AgentUnavailable) as exc:
                 error = describe(exc)
         cards = db.list_cards()
+        disconnected = []
+        if app.state.status.ok:
+            disconnected = [u for u in await load_users() if not u.gmail_connected]
         return render(
             request,
             "home.html",
+            disconnected=disconnected,
             drafts=drafts,
             drafts_error=error,
             pending=pending_approvals(),
             cards_by_id={c.agent_task_id: c for c in cards},
             in_progress=[c for c in cards if c.status in IN_PROGRESS],
             finished=[c for c in cards if c.status in FINISHED],
+            stats={
+                "approval": len(drafts),
+                "active": sum(c.status in ("waiting", "followed_up") for c in cards),
+                "sent": sum(c.followup_count for c in cards),
+                "replied": sum(c.status == "replied" for c in cards),
+            },
             cards=cards,
             events=recent_events(),
         )

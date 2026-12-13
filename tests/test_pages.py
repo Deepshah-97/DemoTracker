@@ -154,3 +154,48 @@ def test_streamed_event_renders_plain_label(dash):
     row = db.WebhookEventRow(seq=1, event_id="e", event="followup.sent", payload="{}")
     html = templates.env.get_template("partials/event.html").render(e=row, mock=False)
     assert "Follow-up sent" in html
+
+
+def test_empty_dashboard_invites_first_task(agent_mock):
+    agent_mock.get("/v1/tasks").respond(json={"data": [], "next_cursor": None})
+    with TestClient(create_app(make_settings())) as c:
+        from .conftest import Dash
+
+        Dash(c).login()
+        html = c.get("/").text
+        assert "Create your first task" in html
+        assert "is-current" in html
+
+
+def test_home_stat_tiles_count_drafts(dash, agent_mock):
+    agent_mock.get("/v1/drafts").respond(
+        json={"data": [{"id": "drf_9", "task_id": "tsk_1", "sequence_number": 1, "subject": "Re: Demo", "body": "Hi"}]}
+    )
+    html = dash.c.get("/").text
+    assert 'data-count="1"' in html and "1 draft waiting for you" in html
+
+
+def test_disconnected_gmail_shows_reconnect_banner(dash, agent_mock):
+    agent_mock.get("/v1/users").respond(
+        json={
+            "data": [
+                {
+                    "id": "usr_1",
+                    "email": "sender@company.test",
+                    "name": "Sam Sender",
+                    "gmail_connected": False,
+                    "gmail_status": "disconnected",
+                }
+            ]
+        }
+    )
+    html = dash.c.get("/").text
+    assert "Gmail needs reconnecting" in html and 'action="/team/usr_1/connect"' in html
+
+
+def test_revoked_gmail_error_is_explained(dash, agent_mock):
+    agent_mock.get("/v1/users/usr_1/threads").respond(
+        409, json={"error": {"code": "gmail_disconnected", "message": "Gmail access was revoked; reconnect"}}
+    )
+    r = dash.c.get("/partials/threads", params={"owner_email": "sender@company.test"})
+    assert "Reconnect Gmail" in r.text and "Agent said" not in r.text
