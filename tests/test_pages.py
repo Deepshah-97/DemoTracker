@@ -199,3 +199,18 @@ def test_revoked_gmail_error_is_explained(dash, agent_mock):
     )
     r = dash.c.get("/partials/threads", params={"owner_email": "sender@company.test"})
     assert "Reconnect Gmail" in r.text and "Agent said" not in r.text
+
+
+def test_never_connected_gmail_is_not_called_revoked(dash, agent_mock):
+    agent_mock.get("/v1/users").respond(
+        json={"data": [{"id": "usr_2", "email": "a@company.test", "name": "Alex", "gmail_status": "never_connected"}]}
+    )
+    assert "Gmail needs reconnecting" not in dash.c.get("/").text
+
+
+def test_blank_client_name_still_renders(dash, agent_mock):
+    agent_mock.get("/v1/tasks").respond(
+        json={"data": [task_json(client={"name": "   ", "email": "x@client.test"})], "next_cursor": None}
+    )
+    dash.post("/refresh", {"back": "/"})
+    assert dash.c.get("/").status_code == 200

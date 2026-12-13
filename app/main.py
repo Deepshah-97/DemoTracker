@@ -296,7 +296,7 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
         cards = db.list_cards()
         disconnected = []
         if app.state.status.ok:
-            disconnected = [u for u in await load_users() if not u.gmail_connected]
+            disconnected = [u for u in await load_users() if u.gmail_status == "disconnected"]
         return render(
             request,
             "home.html",

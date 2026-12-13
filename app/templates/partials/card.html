@@ -1,6 +1,7 @@
 {# One task row on the home screen. Needs `c` (a cached task card). #}
-{% set who = c.client_name or c.client_email or "?" %}
-{% set initials = (who.split()[0][0] ~ (who.split()[1][0] if who.split() | length > 1 else "")) | upper %}
+{% set who = (c.client_name or "").strip() or c.client_email or "?" %}
+{% set parts = who.split() or ["?"] %}
+{% set initials = (parts[0][0] ~ (parts[1][0] if parts | length > 1 else "")) | upper %}
 {% set pct = ((c.followup_count / c.max_followups) * 100) | round | int if c.max_followups else 0 %}
 <div class="task-card status-{{ c.status }} {{ 'is-paused' if c.paused }} fade-in" id="card-{{ c.agent_task_id }}">
   <a href="/tasks/{{ c.agent_task_id }}" class="avatar av-{{ (who | length) % 6 }}" aria-hidden="true">{{ initials }}</a>
