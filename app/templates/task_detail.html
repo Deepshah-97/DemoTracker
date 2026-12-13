@@ -16,7 +16,7 @@
 <div hx-get="/tasks/{{ tid }}" hx-trigger="sse:tasks[!window.draftEdited] delay:400ms" hx-select="#task-page" hx-target="#task-page" hx-swap="outerHTML"></div>
 <div id="task-page" class="max-w-4xl mx-auto" data-draft-guard>
 <div class="flex flex-wrap items-center gap-2 mt-2 mb-4">
-  <h1 class="text-xl font-semibold">{{ task.client.name if task and task.client else card.client_name }}</h1>
+  <h1 class="text-2xl font-bold">{{ task.client.name if task and task.client else card.client_name }}</h1>
   <span class="pill pill-{{ status_val }}">{{ status_labels.get(status_val, status_val) }}</span>
   {% if t.paused %}<span class="pill pill-paused">Paused</span>{% endif %}
   {% if mock %}<span class="pill pill-sim">SIMULATED</span>{% endif %}
@@ -27,15 +27,18 @@
 
 {# Where the task is in the flow ---------------------------------------------------------- #}
 {% set step = 4 if finished else (3 if status_val == "draft_pending" or sending else 2) %}
-<ol class="steps grid grid-cols-1 sm:grid-cols-4 gap-2 text-sm text-slate-500 mb-4">
+<ol class="flow mb-5">
   {% for label in ["Task created", "Check for a reply", "Approve the draft", "Sent / finished"] %}
-    <li class="flex items-center {{ 'done' if loop.index < step or (finished and loop.index == 4) }} {{ 'current' if loop.index == step }}">{{ label }}</li>
+    {% set done = loop.index < step or (finished and loop.index == 4) %}
+    <li class="flow-step {{ 'is-done' if done }} {{ 'is-current' if loop.index == step and not done }}">
+      <span class="flow-dot">{% if done %}&#10003;{% else %}{{ loop.index }}{% endif %}</span><span class="font-semibold">{{ label }}</span>
+    </li>
   {% endfor %}
 </ol>
 
 {# The one thing to do next ---------------------------------------------------------------- #}
-<section class="card next-step p-4 mb-4">
-  <h2 class="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">Next step</h2>
+<section class="card next-step p-5 mb-4 fade-in">
+  <h2 class="text-xs font-bold uppercase tracking-wider text-indigo-600 mb-2 flex items-center gap-2"><span class="live-dot"></span>Next step</h2>
   {% if not task %}
     <p class="text-sm text-slate-600">The agent can't be reached right now, so actions are unavailable. This page refreshes when it is back.</p>
   {% elif sending %}

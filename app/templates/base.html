@@ -19,21 +19,23 @@
     }
   </script>
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen"
+<body class="app-bg text-slate-800 min-h-screen"
       hx-boost="true"
       hx-headers='{"X-CSRF-Token": "{{ csrf }}"}'
       hx-ext="sse"
       sse-connect="/events/stream?after={{ (events[0].seq if events else 0) }}">
 
-  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+  <header class="bg-white/90 backdrop-blur border-b border-slate-200 sticky top-0 z-20">
     <div class="flex flex-wrap items-center gap-3 px-4 py-3">
-      <a href="/" class="font-semibold text-slate-900 mr-2">Follow-Up Agent <span class="text-slate-400 font-normal">demo</span></a>
+      <a href="/" class="flex items-center gap-2 font-semibold text-slate-900 mr-2"><span class="logo-mark">&#10148;</span>Follow-Up Agent <span class="text-slate-400 font-normal">demo</span></a>
       <nav class="flex flex-wrap gap-1 text-sm">
         {% set on_home = path in ("/", "/tasks", "/drafts") or (path.startswith("/tasks/") and path != "/tasks/new") %}
         <a href="/" class="px-3 py-1.5 rounded-md {{ 'bg-slate-900 text-white' if on_home else 'text-slate-600 hover:bg-slate-100' }}">Home</a>
         <a href="/team" class="px-3 py-1.5 rounded-md {{ 'bg-slate-900 text-white' if path.startswith('/team') else 'text-slate-600 hover:bg-slate-100' }}">Team</a>
       </nav>
       <div class="ml-auto flex flex-wrap items-center gap-2 text-sm">
+        <span id="live-state" class="live-state" title="Live updates from the agent">
+          <span class="live-dot"></span><span class="live-text">Connecting</span></span>
         <span class="mode-badge mode-{{ mode.key }}" title="Which agent this dashboard is talking to">{{ mode.label }}</span>
         <button type="button" class="btn" onclick="toggleLog()" title="Every signed webhook the agent sends">
           Activity log <span id="log-new" class="pill pill-draft_pending" hidden>new</span>
@@ -70,24 +72,98 @@
 
     <aside class="activity lg:w-96 lg:shrink-0 border-t lg:border-t-0 lg:border-l border-slate-200 bg-white lg:h-[calc(100vh-57px)] lg:sticky lg:top-[57px] flex flex-col">
       <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-        <h2 class="font-semibold text-sm">Activity log</h2>
+        <h2 class="font-semibold text-sm flex items-center gap-2 shrink-0"><span class="live-dot"></span>Activity log</h2>
         <span class="text-xs text-slate-500 truncate ml-2" title="The agent posts signed webhooks to this address">{{ webhook_url }}</span>
         <button type="button" class="text-slate-400 hover:text-slate-900 ml-2" onclick="toggleLog()" aria-label="Close activity log">&times;</button>
       </div>
-      <div id="event-feed" class="overflow-y-auto flex-1 divide-y divide-slate-100 max-h-[60vh] lg:max-h-none"
+      <div id="event-feed" class="overflow-y-auto flex-1 max-h-[60vh] lg:max-h-none"
            sse-swap="webhook" hx-swap="afterbegin">
         {% for e in events %}{% include "partials/event.html" %}{% endfor %}
         {% if not events %}
-          <p id="no-events" class="p-4 text-sm text-slate-500">Nothing yet. Everything the agent does (drafts, sends, replies) shows up here as it happens.</p>
+          <div id="no-events" class="p-6 text-center text-sm text-slate-500">
+            <div class="radar mx-auto mb-3"><span></span></div>
+            Listening for the agent. Drafts, sends and replies appear here the moment they happen.
+          </div>
         {% endif %}
       </div>
     </aside>
   </div>
   <script>
     // Drop the empty-state note once the first live event arrives.
-    document.body.addEventListener("htmx:sseMessage", () => {
+    // Live connection indicator in the header.
+    function setLive(state, text) {
+      window.liveState = [state, text];
+      const el = document.getElementById("live-state");
+      if (!el) return;
+      el.dataset.state = state;
+      el.querySelector(".live-text").textContent = text;
+    }
+    document.body.addEventListener("htmx:sseOpen", () => setLive("on", "Live"));
+    document.body.addEventListener("htmx:sseError", () => setLive("off", "Reconnecting"));
+    // Boosted navigation re-renders the header; keep showing the connection's real state.
+    if (window.liveState) setLive(...window.liveState);
+    // New webhook: drop the empty note, flag the log button, and pop a short toast.
+    document.body.addEventListener("htmx:sseMessage", e => {
+      // Several listeners fire per message; act once per new event at the top of the feed.
+      const top = document.querySelector("#event-feed .ev");
+      if (!top || top.id === window.lastToasted) return;
+      window.lastToasted = top.id;
       document.getElementById("no-events")?.remove();
       if (!document.documentElement.classList.contains("log-open")) document.getElementById("log-new").hidden = false;
+      liveToast(top.querySelector(".ev-label").textContent);
+      relTimes();
+    });
+    function liveToast(text) {
+      const t = document.createElement("div");
+      t.className = "toast toast-live";
+      t.textContent = "\u26A1 " + text;
+      t.onclick = () => t.remove();
+      document.getElementById("toasts").appendChild(t);
+      setTimeout(() => t.remove(), 5000);
+    }
+    // Friendly relative times ("just now", "3m ago") in the activity log.
+    function relTimes() {
+      document.querySelectorAll("time[data-ts]").forEach(el => {
+        const t = Date.parse(el.dataset.ts.endsWith("Z") || el.dataset.ts.includes("+") ? el.dataset.ts : el.dataset.ts + "Z");
+        if (isNaN(t)) return;
+        const s = Math.max(0, (Date.now() - t) / 1000);
+        el.title = new Date(t).toLocaleString();
+        el.textContent = s < 45 ? "just now" : s < 3600 ? Math.round(s / 60) + "m ago" : s < 86400 ? Math.round(s / 3600) + "h ago" : el.textContent;
+      });
+    }
+    window.lastToasted = window.lastToasted || document.querySelector("#event-feed .ev")?.id;
+    relTimes();
+    if (!window.relTimer) window.relTimer = setInterval(relTimes, 30000);
+    // Count the stat tiles up from zero when the page loads or refreshes.
+    function countUp(root) {
+      (root || document).querySelectorAll(".stat-num[data-count]").forEach(el => {
+        const end = parseInt(el.dataset.count, 10) || 0, prev = parseInt(el.dataset.prev || "0", 10);
+        if (end === prev && el.dataset.done) return;
+        const start = performance.now(), dur = 600;
+        const tick = now => {
+          const k = Math.min(1, (now - start) / dur);
+          el.textContent = Math.round(prev + (end - prev) * (1 - Math.pow(1 - k, 3)));
+          if (k < 1) requestAnimationFrame(tick); else { el.dataset.done = "1"; }
+        };
+        requestAnimationFrame(tick);
+      });
+    }
+    countUp();
+    // Remember the old numbers before a live refresh so they animate from there, and bump changed tiles.
+    document.body.addEventListener("htmx:beforeSwap", () => {
+      window.prevStats = {};
+      document.querySelectorAll(".stat-num[data-count]").forEach((el, i) => { window.prevStats[i] = el.dataset.count; });
+    });
+    document.body.addEventListener("htmx:afterSwap", () => {
+      document.querySelectorAll(".stat-num[data-count]").forEach((el, i) => {
+        const old = window.prevStats && window.prevStats[i];
+        if (old !== undefined) {
+          el.dataset.prev = old;
+          if (old !== el.dataset.count) { const tile = el.closest(".stat"); tile.classList.remove("bump"); void tile.offsetWidth; tile.classList.add("bump"); }
+        }
+      });
+      countUp();
+      relTimes();
     });
     // Auto-dismiss toasts.
     setTimeout(() => document.querySelectorAll(".toast").forEach(t => t.remove()), 8000);
