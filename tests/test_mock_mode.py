@@ -153,9 +153,9 @@ def test_mock_connect_gmail(mock_dash):
 
 
 def test_mock_agent_has_no_network_clients():
-    import app.mock_agent as m
-
     import ast
+
+    import app.mock_agent as m
 
     src = open(m.__file__).read()
     imported = set()
