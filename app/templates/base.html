@@ -25,25 +25,25 @@
       hx-ext="sse"
       sse-connect="/events/stream?after={{ (events[0].seq if events else 0) }}">
 
-  <header class="bg-white/90 backdrop-blur border-b border-slate-200 sticky top-0 z-20">
+  <header class="app-header sticky top-0 z-20">
     <div class="flex flex-wrap items-center gap-3 px-4 py-3">
-      <a href="/" class="flex items-center gap-2 font-semibold text-slate-900 mr-2"><span class="logo-mark">&#10148;</span>Follow-Up Agent <span class="text-slate-400 font-normal">demo</span></a>
+      <a href="/" class="flex items-center gap-2 font-semibold text-white mr-2"><span class="logo-mark logo-on-dark">&#10148;</span>Follow-Up Agent <span class="text-indigo-200 font-normal">demo</span></a>
       <nav class="flex flex-wrap gap-1 text-sm">
         {% set on_home = path in ("/", "/tasks", "/drafts") or (path.startswith("/tasks/") and path != "/tasks/new") %}
-        <a href="/" class="px-3 py-1.5 rounded-md {{ 'bg-slate-900 text-white' if on_home else 'text-slate-600 hover:bg-slate-100' }}">Home</a>
-        <a href="/team" class="px-3 py-1.5 rounded-md {{ 'bg-slate-900 text-white' if path.startswith('/team') else 'text-slate-600 hover:bg-slate-100' }}">Team</a>
+        <a href="/" class="px-3 py-1.5 rounded-md {{ 'nav-on' if on_home else 'nav-off' }}">Home</a>
+        <a href="/team" class="px-3 py-1.5 rounded-md {{ 'nav-on' if path.startswith('/team') else 'nav-off' }}">Team</a>
       </nav>
       <div class="ml-auto flex flex-wrap items-center gap-2 text-sm">
         <span id="live-state" class="live-state" title="Live updates from the agent">
           <span class="live-dot"></span><span class="live-text">Connecting</span></span>
         <span class="mode-badge mode-{{ mode.key }}" title="Which agent this dashboard is talking to">{{ mode.label }}</span>
-        <button type="button" class="btn" onclick="toggleLog()" title="Every signed webhook the agent sends">
+        <button type="button" class="btn btn-glass" onclick="toggleLog()" title="A live feed of everything the agent does">
           Activity log <span id="log-new" class="pill pill-draft_pending" hidden>new</span>
         </button>
-        <a href="/tasks/new" class="btn btn-primary">+ New task</a>
+        <a href="/tasks/new" class="btn btn-light">+ New task</a>
         <form method="post" action="/logout">
           <input type="hidden" name="csrf_token" value="{{ csrf }}">
-          <button class="text-slate-500 hover:text-slate-900 px-2">Sign out</button>
+          <button class="text-indigo-200 hover:text-white px-2">Sign out</button>
         </form>
       </div>
     </div>
@@ -70,12 +70,13 @@
       {% block content %}{% endblock %}
     </main>
 
-    <aside class="activity lg:w-96 lg:shrink-0 border-t lg:border-t-0 lg:border-l border-slate-200 bg-white lg:h-[calc(100vh-57px)] lg:sticky lg:top-[57px] flex flex-col">
-      <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+    <aside class="activity activity-panel lg:w-96 lg:shrink-0 border-t lg:border-t-0 lg:border-l lg:h-[calc(100vh-57px)] lg:sticky lg:top-[57px] flex flex-col">
+      <div class="activity-head px-4 py-3 flex items-center justify-between">
         <h2 class="font-semibold text-sm flex items-center gap-2 shrink-0"><span class="live-dot"></span>Activity log</h2>
-        <span class="text-xs text-slate-500 truncate ml-2" title="The agent posts signed webhooks to this address">{{ webhook_url }}</span>
         <button type="button" class="text-slate-400 hover:text-slate-900 ml-2" onclick="toggleLog()" aria-label="Close activity log">&times;</button>
       </div>
+      <p class="activity-about">A live feed of everything the agent does for you: drafts written, emails sent, replies spotted. Click an entry to see the raw details.
+        <span class="block mt-1 text-[11px] text-indigo-400 truncate" title="The agent sends these updates to this address">Receiving at {{ webhook_url }}</span></p>
       <div id="event-feed" class="overflow-y-auto flex-1 max-h-[60vh] lg:max-h-none"
            sse-swap="webhook" hx-swap="afterbegin">
         {% for e in events %}{% include "partials/event.html" %}{% endfor %}

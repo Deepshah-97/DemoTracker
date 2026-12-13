@@ -35,7 +35,7 @@ def test_home_shows_drafts_inline_and_old_urls_still_work(dash, agent_mock):
 def test_task_page_has_one_primary_next_step(dash, agent_mock):
     html = dash.c.get("/tasks/tsk_1").text
     assert "Next step" in html and "Run check now" in html
-    assert html.count("btn btn-primary") == 2  # header "+ New task" plus the single next step
+    assert html.count("btn btn-primary") == 1  # only the single next step; header "+ New task" uses btn-light
 
 
 def test_draft_pending_task_page_shows_the_draft(dash, agent_mock):
