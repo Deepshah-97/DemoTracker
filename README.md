@@ -30,7 +30,7 @@ The top bar always shows which mode is active:
 
 | Badge | When | Behaviour |
 |---|---|---|
-| Mock mode: all data SIMULATED | `AGENT_BASE_URL=mock` | Fake agent, no Gmail or the AI model |
+| Mock mode: all data SIMULATED | `AGENT_BASE_URL=mock` | Fake agent, no Gmail or AI |
 | Test-live | Real agent with `TEST_MODE` on (`GET /v1/health` → `test_mode: true`) | Run check now may skip the business-day wait, only for the agent's allowlisted test mailboxes |
 | Live: demo timing disabled | Real agent with `TEST_MODE` off | Normal timing and send windows; a banner explains that Run check now will not skip the wait |
 
